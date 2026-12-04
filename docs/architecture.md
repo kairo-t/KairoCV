@@ -13,7 +13,7 @@ Two independent request paths:
 ```
                          ┌─────────────────────────────────────┐
                          │              Browser                 │
-                         │   Blazor WebAssembly SPA (.NET 8)    │
+                         │   Blazor WebAssembly SPA (.NET 11)   │
                          └───────────────┬───────────┬─────────┘
             static SPA assets            │           │   POST /chat (JSON)
             (HTML/JS/wasm/dll)           │           │
@@ -24,7 +24,7 @@ Two independent request paths:
                          ┌───────────────▼──┐    ┌───▼──────────────┐
                          │   S3: kanadra.me │    │  Lambda          │
                          │  (static origin) │    │  kanadra-chat    │
-                         └──────────────────┘    │  (C#, .NET 8)    │
+                         └──────────────────┘    │  (C#, .NET 10)   │
                                                  └───┬──────────────┘
                                                      │ HTTPS
                                                  ┌───▼──────────────┐
@@ -108,21 +108,24 @@ A Blazor WASM app is a **large static payload** (the .NET runtime plus app assem
 
 | Files | `Cache-Control` | Rationale |
 |---|---|---|
-| `_framework/*` | `public, max-age=604800, immutable` | The heavy runtime + assemblies. Cached for 7 days and marked immutable so the browser never even revalidates them on repeat visits. |
-| `images/*`, `js/*` | `public, max-age=604800` | Long-cached but not immutable; re-synced with `--delete` each deploy. |
+| `_framework/*` | `no-cache` | The heavy runtime + assemblies. Uploaded with `cp --recursive` (so headers are always rewritten), then pruned with `sync --delete`. |
+| `images/*` | `public, max-age=604800` | Long-cached; re-synced with `--delete` each deploy. |
+| `js/*` | `no-cache` | Not fingerprinted, so a long max-age would run week-old scripts against new markup. |
 | Everything else (incl. `index.html`) | `no-cache` | The entry-point shell. `no-cache` forces the browser to revalidate every load, so a new deploy is picked up immediately. |
 
 **Why this is correct for Blazor WASM specifically:**
 
-- The browser bootstraps from `index.html`, which loads `blazor.webassembly.js`, which fetches `blazor.boot.json` from `_framework`. `blazor.boot.json` enumerates every runtime/assembly file **with an SRI integrity hash**, and the browser verifies each download against that hash. That is why the framework files can be cached aggressively (the deploy step is even named "Deploy framework files (long cache, SRI-verified)"): a stale or tampered copy fails its integrity check rather than running silently.
+- The browser bootstraps from `index.html`, which loads `blazor.webassembly.js`, which loads `dotnet.<hash>.js` (since .NET 10 the boot manifest is inlined there). The manifest enumerates every runtime/assembly file **with an SRI integrity hash**, and the browser verifies each download against that hash. A stale or tampered copy therefore fails its integrity check rather than running silently.
 - The shell (`index.html`) is the one file that must never be stale — if the browser ran an old shell after a deploy, it could request a mismatched boot manifest. Marking it `no-cache` guarantees the user always re-validates the entry point and thus gets the current app.
 - After uploading, the workflow issues a CloudFront invalidation for `/*`, flushing the **edge** cache so the CDN doesn't keep serving the previous deploy from any region.
 
-**Honest caveat:** in .NET 8 the `_framework` filenames are not content-fingerprinted by default (filename fingerprinting became the default in .NET 9). The `immutable` header therefore optimizes the *browser-side repeat-visit* path, while correctness on deploy is guaranteed by the `/*` CloudFront invalidation plus the `--delete` re-sync (which together force fresh copies under the same URLs). Browser cache (per-asset headers) and edge cache (invalidation) are two distinct layers, and the strategy uses each for what it is good at.
+**Fingerprinting (.NET 11):** `OverrideHtmlAssetPlaceholders` is on, so publish rewrites `index.html` with a preload link and an import map that point at fingerprinted runtime files (`dotnet.<hash>.js`, `dotnet.native.<hash>.wasm`, `KanadraCV.<hash>.wasm`, ...). Only `blazor.webassembly.js` keeps a stable name. The whole `_framework` folder still ships as `no-cache` because a stale `blazor.webassembly.js` or manifest against fresh files fails SRI and Blazor refuses to boot; revalidation is cheap (304s via ETag) and CloudFront still shields the origin.
+
+**History:** under .NET 8 no `_framework` filename was fingerprinted, and an earlier `immutable` policy served returning visitors a stale runtime against a fresh manifest. The `immutable` header optimized the *browser-side repeat-visit* path, while correctness on deploy is guaranteed by the `/*` CloudFront invalidation plus the `--delete` re-sync (which together force fresh copies under the same URLs). Browser cache (per-asset headers) and edge cache (invalidation) are two distinct layers, and the strategy uses each for what it is good at.
 
 ## 5. The chatbot Lambda — "context as files" (`ChatLambda/Function.cs`)
 
-The chatbot is a single stateless C# Lambda (.NET 8) behind an API Gateway HTTP API.
+The chatbot is a single stateless C# Lambda (.NET 10, Lambda's `dotnet10` managed runtime; there is no managed .NET 11 runtime) behind an API Gateway HTTP API.
 
 ### System prompt assembly
 
@@ -161,7 +164,7 @@ The endpoint is **public and unauthenticated**, and CORS headers do not stop a d
 
 Two GitHub Actions workflows:
 
-- **`PR_Build_Test.yml`** — runs on every pull request (with a `concurrency` group that cancels superseded runs). Checks out, sets up the .NET 8 SDK, restores, builds the solution in Release, then **runs the test suites**: `dotnet test KanadraCV.sln` (xUnit tests for the Lambda handler — preflight, validation, history-trimming, upstream-failure, system-prompt assembly) and, guarded on the root `package.json`, `npm ci && npm test` (vitest unit tests for the expression parser and the TSP 2-opt/nearest-neighbour routines). A failing build or test fails the PR.
+- **`PR_Build_Test.yml`** — runs on every pull request (with a `concurrency` group that cancels superseded runs). Checks out, sets up the .NET SDK pinned in `global.json` (11.0.x) and Node LTS, restores, builds the solution in Release, then **runs the test suites**: `dotnet test --solution KanadraCV.sln` (xUnit v3 tests on Microsoft.Testing.Platform for the Lambda handler — preflight, validation, history-trimming, upstream-failure, system-prompt assembly) and, guarded on the root `package.json`, `npm ci && npm test` (vitest unit tests for the expression parser and the TSP 2-opt/nearest-neighbour routines). A failing build or test fails the PR.
 - **`Deploy_AWS.yml`** — runs on push to `master`, structured as two jobs: a `test` job (restore + build + `dotnet test`) and a `deploy` job gated on it (`needs: test`), so a red test blocks the deploy. A `concurrency` group serializes deploys without cancelling an in-flight one. The deploy job:
   1. Publishes the Blazor app (`dotnet publish KanadraCV/KanadraCV.csproj -c Release -o publish`).
   2. Configures AWS credentials (currently long-lived access keys from GitHub secrets; migrating to OIDC role assumption is planned; see the comment in the workflow).

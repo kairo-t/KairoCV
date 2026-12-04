@@ -51,6 +51,10 @@
     <link rel="stylesheet" href="css/App.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+    <!-- Filled in at publish (OverrideHtmlAssetPlaceholders): preloads the fingerprinted
+         runtime and maps plain module names to their fingerprinted URLs. -->
+    <link rel="preload" id="webassembly" />
+    <script type="importmap"></script>
 
     <!-- Privacy-friendly analytics — disabled until an account exists.
          To enable Plausible: uncomment and confirm data-domain is kanadra.me.
@@ -73,7 +77,7 @@
         <a href="" class="reload">Reload</a>
         <a class="dismiss">🗙</a>
     </div>
-    <script src="_framework/blazor.webassembly.js"></script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
     <!-- Site-wide animated WebGL2 nebula/stars background (BackgroundEffects.razor -> window.WebGL).
          Load order matters: Utils/Nebula/Stars/Lines must precede WebGL.js, which composes them. -->
     <script src="js/WebGL/Utils.js"></script>

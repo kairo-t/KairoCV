@@ -16,7 +16,7 @@ Interactive experiments Kairo wrote from scratch in WebGL2 and Canvas 2D, with n
 - Digit Recognizer: draw a digit and a small convolutional neural network predicts it in the browser. Kairo trained it on the 60,000 MNIST images (Conv2D 8×3×3, max-pool, Conv2D 16×3×3, max-pool, dense 10; about 5,200 parameters), and it runs with TensorFlow.js.
 
 ## How the site is built
-- Frontend: a single-page Blazor WebAssembly app (.NET 8), served as static files from AWS S3 behind CloudFront.
-- This assistant: a C# AWS Lambda behind API Gateway that calls the MiniMax-M3 model. Its knowledge is this site's own content. The work history, projects and demos are generated from the same data files that render the Experience and Demos pages, so they stay in step with the site; the profile, skills and this site overview are written by hand.
+- Frontend: a single-page Blazor WebAssembly app (.NET 11), served as static files from AWS S3 behind CloudFront.
+- This assistant: a C# AWS Lambda (.NET 10) behind API Gateway that calls the MiniMax-M3 model. Its knowledge is this site's own content. The work history, projects and demos are generated from the same data files that render the Experience and Demos pages, so they stay in step with the site; the profile, skills and this site overview are written by hand.
 - CI/CD: every pull request runs the build and tests (xUnit for the Lambda, vitest for the JavaScript demos); a push to master runs them again and deploys the site and the Lambda only if they pass.
 - The site's source is not public, so for code questions point visitors to Kairo's GitHub or to development@kanadra.com.

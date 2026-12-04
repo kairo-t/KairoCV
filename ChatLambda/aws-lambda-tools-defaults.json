@@ -1,7 +1,7 @@
 {
-  "function-runtime": "dotnet8",
+  "function-runtime": "dotnet10",
   "function-architecture": "x86_64",
-  "framework": "net8.0",
+  "framework": "net10.0",
   "function-handler": "ChatLambda::ChatLambda.Function::FunctionHandler",
   "function-name": "kanadra-chat",
   "function-timeout": 30,

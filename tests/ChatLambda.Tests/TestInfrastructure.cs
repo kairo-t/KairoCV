@@ -1,10 +1,6 @@
 using System.Net;
 using Amazon.Lambda.APIGatewayEvents;
 
-// The handler tests mutate process-global state (the MINIMAX_API_KEY env var and the
-// static Function._http). Disable parallelisation so those tests never race each other.
-[assembly: Xunit.CollectionBehavior(DisableTestParallelization = true)]
-
 namespace ChatLambda.Tests;
 
 /// <summary>

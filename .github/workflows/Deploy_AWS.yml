@@ -29,12 +29,12 @@ jobs:
 
     steps:
     - name: Checkout repo
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: '8.0.x'
+        global-json-file: global.json
 
     - name: Restore dependencies
       run: dotnet restore
@@ -43,7 +43,13 @@ jobs:
       run: dotnet build KanadraCV.sln --no-restore --configuration Release
 
     - name: Test (.NET)
-      run: dotnet test KanadraCV.sln --no-build --configuration Release
+      run: dotnet test --solution KanadraCV.sln --no-build --configuration Release
+
+    # vitest 5 / jsdom 31 need Node >= 22.12; don't rely on the runner image's node.
+    - name: Setup Node
+      uses: actions/setup-node@v7
+      with:
+        node-version: 'lts/*'
 
     - name: Test (JS)
       shell: bash
@@ -64,12 +70,12 @@ jobs:
 
     steps:
     - name: Checkout repo
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: '8.0.x'
+        global-json-file: global.json
 
     - name: Restore dependencies
       run: dotnet restore
@@ -95,17 +101,16 @@ jobs:
     #      AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY repo secrets can be deleted.
     # ---------------------------------------------------------------------------
     - name: Configure AWS credentials
-      uses: aws-actions/configure-aws-credentials@v4
+      uses: aws-actions/configure-aws-credentials@v6
       with:
         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         aws-region: ${{ env.AWS_REGION }}
 
-    # This .NET 8 publish fingerprints NO _framework filenames (verified: it
-    # emits plain dotnet.js / dotnet.native.wasm / dotnet.runtime.js /
-    # KanadraCV.wasm) — every URL is stable across deploys, so long-lived
-    # caching serves returning visitors a stale runtime against a fresh
-    # blazor.boot.json → SRI integrity failure, Blazor refuses to boot.
+    # .NET 11 publish fingerprints the runtime (dotnet.<hash>.js, which also
+    # inlines the boot manifest, dotnet.native.<hash>.wasm, KanadraCV.<hash>.wasm),
+    # but blazor.webassembly.js keeps a stable URL. A stale copy of it against
+    # fresh files → SRI integrity failure, Blazor refuses to boot.
     # Everything gets no-cache: browsers revalidate (cheap 304s via ETag) and
     # CloudFront still shields the origin.
     #

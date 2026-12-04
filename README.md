@@ -8,9 +8,9 @@ It is a single-page **Blazor WebAssembly** app served as static files from **S3 
 
 | Layer | Technology |
 |---|---|
-| Frontend | Blazor WebAssembly (.NET 8), rendered as a static SPA |
+| Frontend | Blazor WebAssembly (.NET 11), rendered as a static SPA |
 | Hosting | AWS S3 (static files) behind CloudFront (CDN + TLS) |
-| Chatbot API | C# AWS Lambda behind API Gateway → MiniMax `MiniMax-M3` |
+| Chatbot API | C# AWS Lambda (.NET 10, the newest managed Lambda runtime) behind API Gateway → MiniMax `MiniMax-M3` |
 | Interactive demos | Custom WebGL2 / Canvas 2D via Blazor JS interop |
 | CI/CD | GitHub Actions (PR build check + `master` deploy) |
 
@@ -40,7 +40,7 @@ scripts/              Auxiliary scripts (e.g. MNIST training for the Digit Recog
 
 ## Build and run locally
 
-Requires the **.NET 8 SDK**.
+Requires the **.NET 11 SDK** (pinned in `global.json`). The Lambda targets .NET 10, which the .NET 11 SDK builds.
 
 ```bash
 cd KanadraCV
@@ -66,8 +66,8 @@ dotnet build
 ## Tests
 
 ```bash
-dotnet test KanadraCV.sln   # xUnit: chatbot Lambda handler, system prompt, context coverage
-npm ci && npm test          # vitest: GraphViz expression parser, EmergentSim TSP routines (needs Node)
+dotnet test --solution KanadraCV.sln   # xUnit v3 on Microsoft.Testing.Platform: chatbot Lambda handler, system prompt, context coverage
+npm ci && npm test          # vitest: GraphViz expression parser, EmergentSim TSP routines (needs Node 22.12+)
 python3 scripts/gen_context.py && git diff --exit-code -- ChatLambda/context/   # generated context is in sync
 ```
 

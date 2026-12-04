@@ -17,12 +17,12 @@ jobs:
 
     steps:
     - name: Checkout repo
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: '8.0.x'
+        global-json-file: global.json
 
     - name: Restore dependencies
       run: dotnet restore
@@ -31,7 +31,13 @@ jobs:
       run: dotnet build KanadraCV.sln --no-restore --configuration Release
 
     - name: Test (.NET)
-      run: dotnet test KanadraCV.sln --no-build --configuration Release
+      run: dotnet test --solution KanadraCV.sln --no-build --configuration Release
+
+    # vitest 5 / jsdom 31 need Node >= 22.12; don't rely on the runner image's node.
+    - name: Setup Node
+      uses: actions/setup-node@v7
+      with:
+        node-version: 'lts/*'
 
     - name: Test (JS)
       shell: bash
