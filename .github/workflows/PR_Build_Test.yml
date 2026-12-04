@@ -17,10 +17,10 @@ jobs:
 
     steps:
     - name: Checkout repo
-      uses: actions/checkout@v7
+      uses: actions/checkout@v4.4.0
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v6
+      uses: actions/setup-dotnet@v4.3.1
       with:
         global-json-file: global.json
 
@@ -35,7 +35,7 @@ jobs:
 
     # vitest 5 / jsdom 31 need Node >= 22.12; don't rely on the runner image's node.
     - name: Setup Node
-      uses: actions/setup-node@v7
+      uses: actions/setup-node@v4.4.0
       with:
         node-version: 'lts/*'
 
