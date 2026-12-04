@@ -1,0 +1,19 @@
+version: 2
+updates:
+  # .NET dependencies (KanadraCV Blazor WASM + ChatLambda + test projects)
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # GitHub Actions used by the workflows in .github/workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # JS tooling / test deps from the root package.json (vitest suite)
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"

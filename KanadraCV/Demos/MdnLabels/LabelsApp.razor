@@ -1,0 +1,518 @@
+@page "/demos/mdn-labels"
+@inject LabelDataService Data
+@inject IJSRuntime JS
+@implements IDisposable
+@* MDN Etiquetas: a recreation of a WinForms + DevExpress shelf-label app (FrmPrincipal).
+   A ribbon of commands, a scan/search bar, and a multi-select grid of labels to print.
+   Every style is scoped under .mdn-app (wwwroot/css/MdnLabelsDemo.css). *@
+
+<PageTitle>MDN Etiquetas Demo - Price labels</PageTitle>
+
+<HeadContent>
+    @* Icon font, only needed while a demo page is mounted. *@
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+</HeadContent>
+
+<div class="mdn-stage">
+    <div class="mdn-stage-head">
+        <a class="mdn-back" href="demos"><i class="bi bi-arrow-left" aria-hidden="true"></i> All demos</a>
+        <div class="mdn-stage-heading">
+            <h1 class="mdn-stage-title">MDN Etiquetas <span class="mdn-stage-subtitle">Shelf price labels</span></h1>
+            <span class="mdn-stage-note">Fictional products · runs entirely in your browser</span>
+        </div>
+        <button type="button" class="mdn-back" @onclick="ResetDemo"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Reset demo</button>
+    </div>
+
+    <div class="mdn-stage-tips">
+        <div class="mdn-step">
+            <span class="mdn-step-num" aria-hidden="true">1</span>
+            <span class="mdn-step-text">Scan an item</span>
+            <span class="mdn-chips">
+                @foreach (var (sample, kind) in _samples)
+                {
+                    <button type="button" class="mdn-chip" title="Add this @kind as if it was scanned" @onclick="() => Scan(sample)">
+                        <span class="mdn-chip-kind">@(kind == "barcode" ? "Barcode" : "Item")</span>@sample
+                    </button>
+                }
+            </span>
+        </div>
+        <div class="mdn-step">
+            <span class="mdn-step-num" aria-hidden="true">2</span>
+            <span class="mdn-step-text">Select rows <kbd>Ctrl</kbd>/<kbd>Shift</kbd>-click</span>
+        </div>
+        <div class="mdn-step">
+            <span class="mdn-step-num" aria-hidden="true">3</span>
+            <span class="mdn-step-text">Print selected or all</span>
+        </div>
+        <p class="mdn-stage-tips-more">
+            The ribbon can also load price changes, everything on a shelf location, or labels staff ordered.
+        </p>
+    </div>
+
+    <CascadingValue Value="_messages" IsFixed="true">
+        <div class="mdn-app">
+            <div class="mdn-window-caption">
+                <img class="mdn-titlebar-icon" src="img/demos/mdn/app-icon.png" alt="" />
+                <span class="mdn-window-title">Labels</span>
+                <span class="mdn-window-controls" aria-hidden="true">
+                    <i class="bi bi-dash-lg"></i><i class="bi bi-square"></i><i class="bi bi-x-lg"></i>
+                </span>
+            </div>
+
+            @* ── Ribbon ── *@
+            <div class="mdn-ribbon">
+                <div class="mdn-ribbon-tabs" role="tablist" aria-label="Ribbon">
+                    <button type="button" role="tab" id="mdn-tab-labels" aria-controls="mdn-panel" aria-selected="@(_tab == 0)"
+                            class="mdn-ribbon-tab @(_tab == 0 ? "active" : "")" @onclick="() => _tab = 0">Labels</button>
+                    <button type="button" role="tab" id="mdn-tab-settings" aria-controls="mdn-panel" aria-selected="@(_tab == 1)"
+                            class="mdn-ribbon-tab @(_tab == 1 ? "active" : "")" @onclick="() => _tab = 1">Settings</button>
+                </div>
+                <div class="mdn-ribbon-panel" id="mdn-panel" role="tabpanel" aria-labelledby="@(_tab == 0 ? "mdn-tab-labels" : "mdn-tab-settings")">
+                    @if (_tab == 0)
+                    {
+                        <div class="mdn-ribbon-group" role="group" aria-label="List actions">
+                            <div class="mdn-ribbon-items">
+                                <RibbonButton Icon="bi-plus-circle-fill" IconColor="mdn-ic-green" Text="Add" Tooltip="Add the item in the search box" OnClick="AddFromSearch" />
+                                <RibbonButton Icon="bi-pencil-square" IconColor="mdn-ic-blue" Text="Edit" Tooltip="Change the format or quantity of the selected labels" OnClick="EditSelected" />
+                                <RibbonButton Icon="bi-dash-circle-fill" IconColor="mdn-ic-red" Text="Remove" Tooltip="Remove the selected labels" OnClick="RemoveSelected" />
+                            </div>
+                            <div class="mdn-ribbon-group-name">List actions</div>
+                        </div>
+                        <div class="mdn-ribbon-group" role="group" aria-label="Print and sync">
+                            <div class="mdn-ribbon-items">
+                                <RibbonButton Icon="bi-printer" IconColor="mdn-ic-blue" Text="Print selected" OnClick="() => PrintAsync(selectedOnly: true)" />
+                                <RibbonButton Icon="bi-printer-fill" IconColor="mdn-ic-blue" Text="Print all" OnClick="() => PrintAsync(selectedOnly: false)" />
+                                <RibbonButton Icon="bi-tags-fill" IconColor="mdn-ic-amber" Text="Add price changes" Tooltip="Add every item whose price changed since a date" OnClick="() => _dialog = Dialog.PriceChanges" />
+                                <RibbonButton Icon="bi-geo-alt-fill" IconColor="mdn-ic-red" Text="Add by location" Tooltip="Add every item on a shelf location" OnClick="() => _dialog = Dialog.Location" />
+                            </div>
+                            <div class="mdn-ribbon-group-name">Print and sync</div>
+                        </div>
+                        <div class="mdn-ribbon-group" role="group" aria-label="Orders">
+                            <div class="mdn-ribbon-items">
+                                <RibbonButton Icon="bi-inbox-fill" IconColor="mdn-ic-purple" Text="Label orders" Tooltip="Load labels that staff ordered" OnClick="OpenOrders" />
+                            </div>
+                            <div class="mdn-ribbon-group-name">Orders</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="mdn-ribbon-group" role="group" aria-label="Properties">
+                            <div class="mdn-ribbon-items">
+                                <RibbonButton Icon="bi-database-fill-gear" IconColor="mdn-ic-blue" Text="SAP B1 settings" OnClick="() => _dialog = Dialog.SapSettings" />
+                                <RibbonButton Icon="bi-gear-fill" IconColor="mdn-ic-gray" Text="Application settings" OnClick="() => _dialog = Dialog.AppSettings" />
+                            </div>
+                            <div class="mdn-ribbon-group-name">Properties</div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            @* ── Search bar (the standalone "Tools" bar) ── *@
+            <div class="mdn-searchbar">
+                <label for="mdn-search">Search:</label>
+                <span class="mdn-search-wrap">
+                    <input id="mdn-search" class="mdn-input mdn-search @(_notFound is null ? "" : "mdn-invalid")" @ref="_searchBox"
+                           @bind="_search" @bind:event="oninput" @bind:after="() => _notFound = null" @onkeydown="OnSearchKey"
+                           placeholder="Item no. or barcode" autocomplete="off" spellcheck="false"
+                           aria-describedby="mdn-search-error" aria-invalid="@(_notFound is not null)" />
+                    @if (_notFound is not null)
+                    {
+                        <span id="mdn-search-error" class="mdn-tooltip" role="alert">@_notFound</span>
+                    }
+                </span>
+                <label for="mdn-format">Format:</label>
+                <select id="mdn-format" class="mdn-input mdn-format" @bind="_format">
+                    @foreach (var format in Enum.GetValues<LabelFormat>())
+                    {
+                        <option value="@format">@LabelDataService.FormatName(format)</option>
+                    }
+                </select>
+                <label for="mdn-qty">Quantity:</label>
+                <input id="mdn-qty" class="mdn-input mdn-spin mdn-qty" type="number" min="1" max="@EditLabelsDialog.MaxQuantity"
+                       @bind="_quantity" @bind:event="oninput" @onkeydown="OnSearchKey" />
+            </div>
+
+            @* ── Label grid ── *@
+            <div class="mdn-grid mdn-grid-main" tabindex="0" role="grid" aria-multiselectable="true" aria-label="Labels to print"
+                 aria-rowcount="@(Rows.Count + 1)" @onkeydown="OnGridKey" @ref="_grid">
+                <table>
+                    <colgroup>
+                        <col style="width:14%" /><col style="width:17%" /><col style="width:9%" /><col /><col style="width:11%" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            @foreach (var column in Columns)
+                            {
+                                <th scope="col" aria-sort="@AriaSort(column.Key)" class="@(column.Numeric ? "mdn-num" : "")">
+                                    <button type="button" class="mdn-sort" @onclick="() => SortBy(column.Key)" tabindex="-1">
+                                        @column.Title
+                                        @if (_sortKey == column.Key)
+                                        {
+                                            <i class="bi @(_sortDesc ? "bi-caret-down-fill" : "bi-caret-up-fill")" aria-hidden="true"></i>
+                                        }
+                                    </button>
+                                </th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Rows.Count == 0)
+                        {
+                            <tr class="mdn-grid-empty"><td colspan="5">No labels yet. Scan or type an item number above and press Enter.</td></tr>
+                        }
+                        @foreach (var row in Rows)
+                        {
+                            <tr @key="row.Id" role="row" aria-selected="@_selected.Contains(row)"
+                                class="@(_selected.Contains(row) ? "mdn-selected" : "") @(row == _focus ? "mdn-focused" : "")"
+                                @onclick="e => ClickRow(row, e)" @ondblclick="EditSelected">
+                                <td>@row.Product.ItemNumber</td>
+                                <td>@LabelDataService.FormatName(row.Format)</td>
+                                <td class="mdn-num">@row.Quantity</td>
+                                <td>@row.Product.Name</td>
+                                <td>@row.Product.Bin</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mdn-statusbar" aria-live="polite">
+                <span>@Rows.Count @(Rows.Count == 1 ? "label row" : "label rows") · @Rows.Sum(r => r.Quantity) to print</span>
+                <span>@(_selected.Count > 0 ? $"{_selected.Count} selected" : "")</span>
+                <span class="mdn-statusbar-right">@LabelDataService.Branch · v1.5.3</span>
+            </div>
+
+            @* ── Modal windows ── *@
+            @switch (_dialog)
+            {
+                case Dialog.Edit:
+                    <EditLabelsDialog Rows="_editing" OnClose="EditClosed" />
+                    break;
+                case Dialog.PriceChanges:
+                    <PriceChangesDialog OnClose="RowsLoaded" />
+                    break;
+                case Dialog.Location:
+                    <LocationDialog OnClose="RowsLoaded" />
+                    break;
+                case Dialog.Orders:
+                    <OrdersDialog IncludePrinted="_ordersIncludePrinted" OnClose="RowsLoaded" />
+                    break;
+                case Dialog.SapSettings:
+                case Dialog.AppSettings:
+                    <SettingsDialog Sap="_dialog == Dialog.SapSettings" OnClose="() => _dialog = Dialog.None" />
+                    break;
+            }
+
+            @if (_previewIndex < _previews.Count)
+            {
+                var report = _previews[_previewIndex];
+                <PrintPreview Format="report.Format" Products="report.Products" Truncated="report.Truncated"
+                              Step="_previewIndex + 1" Steps="_previews.Count" OnClose="NextPreview" />
+            }
+
+            <MessageBox State="_messages" />
+        </div>
+    </CascadingValue>
+</div>
+
+@code {
+    private enum Dialog { None, Edit, PriceChanges, Location, Orders, SapSettings, AppSettings }
+
+    private sealed record Column(string Key, string Title, bool Numeric, Func<LabelRow, IComparable> Value);
+
+    private sealed record Report(LabelFormat Format, List<Product> Products, int Truncated);
+
+    private static readonly Column[] Columns =
+    [
+        new("item", "Item No.", false, r => r.Product.ItemNumber),
+        new("format", "Format", false, r => r.Format),
+        new("qty", "Quantity", true, r => r.Quantity),
+        new("name", "Item name", false, r => r.Product.Name),
+        new("bin", "Location", false, r => r.Product.Bin),
+    ];
+
+    /// <summary>Per-format cap on preview pages, so a quantity typo can't render thousands of labels.</summary>
+    private const int MaxPagesPerReport = 300;
+
+    private readonly MessageBoxState _messages = new();
+    private ElementReference _searchBox;
+
+    private int _tab;
+    private string _search = "";
+    private string? _notFound;
+    private LabelFormat _format = LabelFormat.Small;
+    private int _quantity = 1;
+
+    private readonly HashSet<LabelRow> _selected = [];
+    private LabelRow? _focus, _anchor;
+    private string? _sortKey;
+    private bool _sortDesc;
+    private ElementReference _grid;
+
+    private Dialog _dialog;
+    private List<LabelRow> _editing = [];
+    private bool _ordersIncludePrinted;
+
+    private List<Report> _previews = [];
+    private int _previewIndex;
+
+    private (string Code, string Kind)[] _samples = [];
+
+    /// <summary>The grid's rows in display order (sorted when a header was clicked).</summary>
+    private List<LabelRow> Rows
+    {
+        get
+        {
+            var column = Columns.FirstOrDefault(c => c.Key == _sortKey);
+            if (column is null) return Data.Labels;
+            return _sortDesc
+                ? Data.Labels.OrderByDescending(column.Value).ToList()
+                : Data.Labels.OrderBy(column.Value).ToList();
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        _messages.Changed += StateHasChanged;
+        var p = Data.Products;
+        _samples = [(p[42].ItemNumber, "item number"), (p[4].ItemNumber, "item number"), (p[34].Barcode, "barcode"), (p[19].Barcode, "barcode")];
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Arrow/Home/End/Enter/Ctrl+A belong to the grid, not page scrolling; JS also keeps the
+        // focused row in view. (A Blazor preventDefault flag can't be decided per key press.)
+        if (firstRender) await JS.InvokeVoidAsync("MdnLabels.gridKeys", _grid);
+    }
+
+    public void Dispose() => _messages.Changed -= StateHasChanged;
+
+    // ── Adding from the search bar ──
+
+    private async Task OnSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AddFromSearch();
+    }
+
+    private async Task Scan(string code)
+    {
+        _search = code;
+        await AddFromSearch();
+    }
+
+    private async Task AddFromSearch()
+    {
+        var input = _search.Trim();
+        _notFound = null;
+        if (input.Length == 0)
+        {
+            await _searchBox.FocusAsync();
+            return;
+        }
+
+        var product = Data.Find(input);
+        if (product is null)
+        {
+            // The original silently ignored unknown codes; the demo says why nothing happened.
+            _notFound = $"No item has the number or barcode \"{input}\".";
+            await _searchBox.FocusAsync();
+            return;
+        }
+
+        var quantity = Math.Clamp(_quantity, 1, EditLabelsDialog.MaxQuantity);
+        // One row per item and format: scanning it again just selects the existing row.
+        var row = Data.Labels.FirstOrDefault(r => r.Product == product && r.Format == _format);
+        if (row is null)
+        {
+            row = new LabelRow { Product = product, Format = _format, Quantity = quantity };
+            Data.Labels.Add(row);
+        }
+        SelectOnly(row);
+        _search = "";
+        await _searchBox.FocusAsync();
+    }
+
+    // ── Ribbon commands ──
+
+    private async Task EditSelected()
+    {
+        _editing = Rows.Where(_selected.Contains).ToList();
+        if (_editing.Count == 0)
+        {
+            await _messages.ShowAsync("Select one or more labels to edit.", "Edit");
+            return;
+        }
+        _dialog = Dialog.Edit;
+    }
+
+    private void EditClosed((LabelFormat Format, int Quantity)? result)
+    {
+        _dialog = Dialog.None;
+        if (result is not { } r) return;
+        foreach (var row in _editing)
+        {
+            row.Format = r.Format;
+            row.Quantity = r.Quantity;
+        }
+    }
+
+    private void RemoveSelected()
+    {
+        if (_selected.Count == 0) return;
+        var rows = Rows;
+        var next = rows.Skip(rows.FindLastIndex(_selected.Contains) + 1).FirstOrDefault(r => !_selected.Contains(r))
+                   ?? rows.LastOrDefault(r => !_selected.Contains(r));
+        Data.Labels.RemoveAll(_selected.Contains);
+        _selected.Clear();
+        _focus = _anchor = next;
+    }
+
+    private async Task OpenOrders()
+    {
+        _ordersIncludePrinted = await _messages.AskAsync("Show orders that were already printed?", "Orders");
+        _dialog = Dialog.Orders;
+    }
+
+    private void RowsLoaded(List<LabelRow>? rows)
+    {
+        _dialog = Dialog.None;
+        if (rows is null || rows.Count == 0) return;
+        Data.Labels.AddRange(rows);
+        // Select what was just loaded, so it is easy to print or edit as a batch.
+        _selected.Clear();
+        _selected.UnionWith(rows);
+        _focus = _anchor = rows[0];
+    }
+
+    /// <summary>
+    /// Builds one preview per format present, small then large then letter, each label repeated
+    /// by its quantity, in grid order. (The original's "Print selected" printed every row; the
+    /// demo prints what its name says.)
+    /// </summary>
+    private async Task PrintAsync(bool selectedOnly)
+    {
+        var rows = selectedOnly ? Rows.Where(_selected.Contains).ToList() : Rows;
+        if (rows.Count == 0)
+        {
+            await _messages.ShowAsync(selectedOnly ? "Select the labels to print first." : "There are no labels to print.", "Print");
+            return;
+        }
+
+        _previews = Enum.GetValues<LabelFormat>()
+            .Select(format =>
+            {
+                var labels = rows.Where(r => r.Format == format)
+                    .SelectMany(r => Enumerable.Repeat(r.Product, r.Quantity))
+                    .ToList();
+                var truncated = Math.Max(0, labels.Count - MaxPagesPerReport);
+                return new Report(format, labels.Take(MaxPagesPerReport).ToList(), truncated);
+            })
+            .Where(r => r.Products.Count > 0)
+            .ToList();
+        _previewIndex = 0;
+    }
+
+    private void NextPreview() => _previewIndex++;
+
+    private async Task ResetDemo()
+    {
+        if (!await _messages.AskAsync("Reset the demo? This clears the label list, orders and settings.", "Reset demo")) return;
+        Data.Reset();
+        _selected.Clear();
+        _focus = _anchor = null;
+        _sortKey = null;
+        _search = "";
+        _notFound = null;
+        _format = LabelFormat.Small;
+        _quantity = 1;
+        _tab = 0;
+    }
+
+    // ── Grid selection (DevExpress GridView, MultiSelect + RowSelect) ──
+
+    private void SelectOnly(LabelRow row)
+    {
+        _selected.Clear();
+        _selected.Add(row);
+        _focus = _anchor = row;
+    }
+
+    private void ClickRow(LabelRow row, MouseEventArgs e)
+    {
+        if (e.CtrlKey || e.MetaKey)
+        {
+            if (!_selected.Add(row)) _selected.Remove(row);
+            _focus = _anchor = row;
+        }
+        else if (e.ShiftKey && _anchor is not null)
+        {
+            SelectRange(_anchor, row);
+            _focus = row;
+        }
+        else if (e.Detail < 2) // the second click of a double-click keeps the selection for Edit
+        {
+            SelectOnly(row);
+        }
+    }
+
+    private void SelectRange(LabelRow from, LabelRow to)
+    {
+        var rows = Rows;
+        int a = rows.IndexOf(from), b = rows.IndexOf(to);
+        if (a < 0 || b < 0) return;
+        _selected.Clear();
+        _selected.UnionWith(rows.GetRange(Math.Min(a, b), Math.Abs(a - b) + 1));
+    }
+
+    private async Task OnGridKey(KeyboardEventArgs e)
+    {
+        var ctrl = e.CtrlKey || e.MetaKey;
+        var rows = Rows;
+        if (rows.Count == 0) return;
+
+        if (ctrl && e.Key == "a")
+        {
+            _selected.UnionWith(rows);
+            return;
+        }
+        if (e.Key == "Enter")
+        {
+            await EditSelected();
+            return;
+        }
+        if (e.Key == "Delete")
+        {
+            RemoveSelected();
+            return;
+        }
+
+        var index = _focus is null ? -1 : rows.IndexOf(_focus);
+        var next = e.Key switch
+        {
+            "ArrowUp" => Math.Max(index - 1, 0),
+            "ArrowDown" => Math.Min(index + 1, rows.Count - 1),
+            "Home" => 0,
+            "End" => rows.Count - 1,
+            _ => -1,
+        };
+        if (next < 0) return;
+
+        if (e.ShiftKey && _anchor is not null)
+        {
+            SelectRange(_anchor, rows[next]);
+            _focus = rows[next];
+        }
+        else
+        {
+            SelectOnly(rows[next]);
+        }
+    }
+
+    private void SortBy(string key)
+    {
+        _sortDesc = _sortKey == key && !_sortDesc;
+        _sortKey = key;
+    }
+
+    private string AriaSort(string key) => _sortKey != key ? "none" : _sortDesc ? "descending" : "ascending";
+}

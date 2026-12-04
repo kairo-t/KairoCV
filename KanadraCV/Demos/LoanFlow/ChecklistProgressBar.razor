@@ -1,0 +1,27 @@
+@* A compact name + progress track + percent label used on loan rows and dashboards. *@
+<div class="cpb-row">
+    <span class="cpb-name" title="@Done of @Total items complete">
+        @if (Href is not null)
+        {
+            <a href="@Href">@Name</a>
+        }
+        else
+        {
+            @Name
+        }
+    </span>
+    <div class="cpb-body">
+        <div class="prog-track"><span class="prog-fill @FillClass" style="width:@(Pct)%"></span></div>
+        <span class="cpb-pct">@Pct%</span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public int Done { get; set; }
+    [Parameter] public int Total { get; set; }
+    [Parameter] public string? Href { get; set; }
+
+    private int Pct => Total == 0 ? 0 : (int)Math.Round(100.0 * Done / Total);
+    private string FillClass => Pct >= 100 ? "good" : Pct >= 40 ? "" : "warn";
+}

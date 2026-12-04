@@ -1,0 +1,524 @@
+@page "/demos/satchel"
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@* Satchel: a private Android document wallet (Kotlin, Jetpack Compose). This page runs a browser port of its
+   card and packet viewers (wwwroot/js/Satchel.js): the same springs, gesture rules, laminate shader and
+   page-curl mesh, with fictional documents drawn on the fly. Every style is scoped under sa- classes
+   (wwwroot/css/SatchelDemo.css). *@
+
+<PageTitle>Satchel Demo - a document wallet that feels physical</PageTitle>
+
+<div class="sa-page">
+    <div class="sa-stage">
+        <div class="sa-stage-head">
+            <a class="sa-pill" href="demos"><span aria-hidden="true">&larr;</span> All demos</a>
+            <div class="sa-stage-heading">
+                <h1 class="sa-stage-title">Satchel <span class="sa-stage-subtitle">A document wallet that feels physical</span></h1>
+                <span class="sa-stage-note">The Android app's viewers, ported to the browser · fictional documents</span>
+            </div>
+            <div class="sa-stage-actions">
+                <button type="button" class="sa-pill" @onclick="Restart">Start over</button>
+            </div>
+        </div>
+
+        <div class="sa-workbench">
+            <div class="sa-phone-wrap">
+                <div class="sa-phone @(_screen == Screen.Present ? "present" : "")" style="--sa-linen:url('@(_docs?.Linen)')">
+                    <div class="sa-status" aria-hidden="true"><span>9:41</span><span class="sa-status-icons">▂▄▆ ◔</span></div>
+
+                    @if (_docs is null)
+                    {
+                        <div class="sa-screen sa-center"><p class="sa-quiet">Loading…</p></div>
+                    }
+                    else if (_screen == Screen.Locked)
+                    {
+                        <div class="sa-screen sa-lock">
+                            <div class="sa-lock-mark" aria-hidden="true">
+                                <svg viewBox="0 0 48 48"><path d="M10 18h28l-3 22a4 4 0 0 1-4 3H17a4 4 0 0 1-4-3z" /><path d="M17 18v-4a7 7 0 0 1 14 0v4" fill="none" stroke-width="3" /></svg>
+                            </div>
+                            <h2>@(_lockReason ?? "Satchel is locked")</h2>
+                            <p class="sa-quiet">@(_lockReason is null ? "Your documents are encrypted on this device." : "Leaving present mode needs your fingerprint, so the phone can be handed over safely.")</p>
+                            <button type="button" class="sa-finger @(_unlocking ? "scanning" : "")" @onclick="Unlock" aria-label="Unlock with fingerprint">
+                                <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 8a14 14 0 0 0-14 14v4M38 26v-4a14 14 0 0 0-21-12M24 14a8 8 0 0 0-8 8v6c0 5 2 9 5 12M32 22a8 8 0 0 0-8-8M24 21v8c0 5 2 8 5 11M32 22v6c0 3 .5 5 1.5 7" fill="none" stroke-width="2.4" stroke-linecap="round" /></svg>
+                            </button>
+                            <span class="sa-quiet sa-small">@(_unlocking ? "Checking…" : "Touch to unlock")</span>
+                        </div>
+                    }
+                    else if (_screen == Screen.Home)
+                    {
+                        <div class="sa-screen sa-home">
+                            <div class="sa-topbar">
+                                <span class="sa-wordmark">Satchel</span>
+                                <span class="sa-topbar-actions">
+                                    <button type="button" class="sa-icon-btn" title="Adding a document uses the camera or a PDF; not part of the demo" disabled>+</button>
+                                    <button type="button" class="sa-icon-btn" title="Lock" aria-label="Lock" @onclick="Lock">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke-width="2" /></svg>
+                                    </button>
+                                </span>
+                            </div>
+                            <div class="sa-cards" style="height:@(CardStackHeight)px">
+                                @for (var i = 0; i < _docs.Cards.Count; i++)
+                                {
+                                    var c = _docs.Cards[i];
+                                    <button type="button" class="sa-wallet-card" style="top:@(i * 46)px;z-index:@(i + 1);--sa-accent:@c.Accent;--sa-on-accent:@c.OnAccent;border-color:@c.Edge" @onclick="() => OpenCard(c)" aria-label="@c.Title, card">
+                                        <img src="@c.Front" alt="" draggable="false" />
+                                        <span class="sa-band">@c.Title</span>
+                                    </button>
+                                }
+                            </div>
+                            <div class="sa-packets">
+                                @foreach (var p in _docs.Packets)
+                                {
+                                    <button type="button" class="sa-packet" @onclick="() => OpenPacket(p)" aria-label="@p.Title, @p.Pages.Count pages">
+                                        <span class="sa-packet-sheet">
+                                            @for (var k = Math.Min(p.Pages.Count - 1, 3); k >= 1; k--)
+                                            {
+                                                <span class="sa-packet-edge" style="transform:translate(@(k * 1.6)px, @(k * 1.6)px)"></span>
+                                            }
+                                            <img src="@p.Pages[0]" alt="" draggable="false" />
+                                            <span class="sa-mini-staple" aria-hidden="true"></span>
+                                        </span>
+                                        <span class="sa-packet-title">@p.Title</span>
+                                        <span class="sa-quiet sa-small">@p.Pages.Count pages</span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    }
+                    else if (_screen is Screen.Card or Screen.Present)
+                    {
+                        <div class="sa-screen sa-viewer @(_screen == Screen.Present ? "sa-present" : "")">
+                            <div class="sa-viewer-bar">
+                                @if (_screen == Screen.Present)
+                                {
+                                    <span class="sa-present-tag">Presenting · brightness up</span>
+                                    <button type="button" class="sa-chip" @onclick="LeavePresent">Done</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="sa-icon-btn" aria-label="Back" @onclick="GoHome">&larr;</button>
+                                    <span class="sa-viewer-title">@_card?.Title</span>
+                                    <span class="sa-topbar-actions">
+                                        <button type="button" class="sa-chip" @onclick="Flip">Flip</button>
+                                        <button type="button" class="sa-chip" @onclick="() => _choosingPresent = true">Present</button>
+                                    </span>
+                                }
+                            </div>
+                            @if (_screen == Screen.Present && _bothSides && _card is not null)
+                            {
+                                <div class="sa-both">
+                                    <img src="@_card.Front" alt="@($"{_card.Title}, front")" style="border-color:@_card.Edge" />
+                                    <img src="@_card.Back" alt="@($"{_card.Title}, back")" style="border-color:@_card.Edge" />
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="sa-card-stage" @ref="_stage" role="img" aria-label="@($"{_card?.Title}. Drag to tilt, fling sideways to flip, double-click to zoom, drag down to close.")"></div>
+                                <p class="sa-hint">@(_screen == Screen.Present ? "Drag to tilt · fling sideways to flip" : "Drag to tilt · fling sideways to flip · double-click to zoom · drag down to close")</p>
+                            }
+                            @if (_choosingPresent)
+                            {
+                                <div class="sa-dialog-scrim" @onclick="() => _choosingPresent = false">
+                                    <div class="sa-dialog" @onclick:stopPropagation="true" role="dialog" aria-label="Present">
+                                        <h3>Present</h3>
+                                        <p>Brightness goes to maximum and the screen stays on. Leaving needs your fingerprint.</p>
+                                        <button type="button" class="sa-dialog-opt" @onclick="() => Present(false)">This side</button>
+                                        <button type="button" class="sa-dialog-opt" @onclick="() => Present(true)">Both sides</button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else if (_screen == Screen.Packet)
+                    {
+                        <div class="sa-screen sa-viewer">
+                            <div class="sa-viewer-bar">
+                                <button type="button" class="sa-icon-btn" aria-label="Back" @onclick="GoHome">&larr;</button>
+                                <span class="sa-viewer-title">@_packet?.Title</span>
+                                <span class="sa-page-tab">@(_page + 1) / @(_packet?.Pages.Count)</span>
+                            </div>
+                            <div class="sa-packet-stage" @ref="_stage" role="img" aria-label="@($"{_packet?.Title}, page {_page + 1}. Drag the page left to turn it, drag from the left edge to bring it back, click the staple to unstaple.")"></div>
+                            <div class="sa-packet-nav">
+                                <button type="button" class="sa-chip" disabled="@(_page == 0)" @onclick="() => Turn(false)">&lsaquo; Back</button>
+                                <span class="sa-hint">Drag the page to the left · click the staple</span>
+                                <button type="button" class="sa-chip" disabled="@(_page >= (_packet?.Pages.Count ?? 1) - 1)" @onclick="() => Turn(true)">Next &rsaquo;</button>
+                            </div>
+                        </div>
+                    }
+                    else if (_screen == Screen.Unstapled && _packet is not null)
+                    {
+                        <div class="sa-screen sa-viewer">
+                            <div class="sa-viewer-bar">
+                                <button type="button" class="sa-icon-btn" aria-label="Back" @onclick="GoHome">&larr;</button>
+                                <span class="sa-viewer-title">@_packet.Title</span>
+                                <span class="sa-quiet sa-small">unstapled</span>
+                            </div>
+                            <div class="sa-grid">
+                                @for (var i = 0; i < _packet.Pages.Count; i++)
+                                {
+                                    var idx = i;
+                                    <button type="button" class="sa-grid-page" style="--sa-rot:@(((i * 37) % 7 - 3) * 0.5)deg" @onclick="() => Restack(idx)" aria-label="Page @(i + 1)">
+                                        <img src="@_packet.Pages[i]" alt="" draggable="false" />
+                                        <span class="sa-small">@(i + 1)</span>
+                                    </button>
+                                }
+                            </div>
+                            <button type="button" class="sa-restack" @onclick="() => Restack(_page)"><span class="sa-staple-glyph" aria-hidden="true"></span> Staple back together</button>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <aside class="sa-inspector" aria-label="What is happening">
+                @Inspector
+            </aside>
+        </div>
+    </div>
+
+    @About
+</div>
+
+@code {
+    private enum Screen { Locked, Home, Card, Packet, Unstapled, Present }
+
+    private SatchelDocs? _docs;
+    private Screen _screen = Screen.Locked;
+    private SatchelCard? _card;
+    private SatchelPacket? _packet;
+    private int _page;
+    private bool _unlocking;
+    private string? _lockReason;
+    private bool _choosingPresent;
+    private bool _bothSides;
+    private bool _reduceMotion;
+    private bool _laminate = true;
+    private bool _wireframe;
+    private ElementReference _stage;
+    private bool _mountViewer;
+    private DotNetObjectReference<SatchelApp>? _self;
+
+    private int CardStackHeight => _docs is null ? 0 : (_docs.Cards.Count - 1) * 46 + 196;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _self = DotNetObjectReference.Create(this);
+            _reduceMotion = await JS.InvokeAsync<bool>("Satchel.prefersReducedMotion");
+            _docs = await JS.InvokeAsync<SatchelDocs>("Satchel.documents");
+            StateHasChanged();
+            return;
+        }
+
+        if (_mountViewer)
+        {
+            _mountViewer = false;
+            await MountViewer();
+        }
+    }
+
+    private async Task MountViewer()
+    {
+        var options = new { reduceMotion = _reduceMotion, laminate = _laminate, wireframe = _wireframe, page = _page, present = _screen == Screen.Present, readoutId = "sa-readout" };
+        if (_screen is Screen.Card or Screen.Present && _card is not null && !(_screen == Screen.Present && _bothSides))
+        {
+            await JS.InvokeVoidAsync("Satchel.openCard", _stage, _card.Id, options, _self);
+            if (_screen == Screen.Present) await JS.InvokeVoidAsync("Satchel.setRules", new { dismiss = false });
+        }
+        else if (_screen == Screen.Packet && _packet is not null)
+        {
+            await JS.InvokeVoidAsync("Satchel.openPacket", _stage, _packet.Id, options, _self);
+        }
+    }
+
+    private async Task Show(Screen s)
+    {
+        await JS.InvokeVoidAsync("Satchel.close");
+        _screen = s;
+        _choosingPresent = false;
+        _mountViewer = s is Screen.Card or Screen.Packet or Screen.Present;
+    }
+
+    private async Task Unlock()
+    {
+        if (_unlocking) return;
+        _unlocking = true;
+        StateHasChanged();
+        await Task.Delay(650);
+        _unlocking = false;
+        if (_lockReason is not null)
+        {
+            _lockReason = null;
+            await Show(Screen.Card);
+        }
+        else
+        {
+            await Show(Screen.Home);
+        }
+    }
+
+    private async Task Lock()
+    {
+        _lockReason = null;
+        await Show(Screen.Locked);
+    }
+
+    private async Task Restart()
+    {
+        _card = null;
+        _packet = null;
+        _page = 0;
+        _lockReason = null;
+        await Show(Screen.Locked);
+    }
+
+    private Task GoHome() => Show(Screen.Home);
+
+    private Task OpenCard(SatchelCard c)
+    {
+        _card = c;
+        return Show(Screen.Card);
+    }
+
+    private Task OpenPacket(SatchelPacket p)
+    {
+        if (_packet != p) _page = 0;
+        _packet = p;
+        return Show(Screen.Packet);
+    }
+
+    private async Task Flip() => await JS.InvokeVoidAsync("Satchel.flip", 1);
+
+    private async Task Turn(bool forward) => await JS.InvokeVoidAsync("Satchel.turn", forward);
+
+    private Task Present(bool both)
+    {
+        _bothSides = both;
+        return Show(Screen.Present);
+    }
+
+    private async Task LeavePresent()
+    {
+        _lockReason = "Unlock to stop presenting";
+        await Show(Screen.Locked);
+    }
+
+    private Task Restack(int page)
+    {
+        _page = page;
+        return Show(Screen.Packet);
+    }
+
+    private async Task SetReduceMotion(bool on)
+    {
+        _reduceMotion = on;
+        if (_screen is Screen.Card or Screen.Packet or Screen.Present) await Show(_screen);
+    }
+
+    private async Task SetLaminate(bool on)
+    {
+        _laminate = on;
+        if (_screen is Screen.Card or Screen.Present) await Show(_screen);
+    }
+
+    private async Task SetWireframe(bool on)
+    {
+        _wireframe = on;
+        await JS.InvokeVoidAsync("Satchel.setWireframe", on);
+    }
+
+    private async Task ShowMe() => await JS.InvokeVoidAsync("Satchel.showMe");
+
+    [JSInvokable]
+    public async Task OnViewerDismissed()
+    {
+        await Show(Screen.Home);
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnPageChanged(int page)
+    {
+        _page = page;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnUnstaple()
+    {
+        await Show(Screen.Unstapled);
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("Satchel.close");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+
+        _self?.Dispose();
+    }
+
+    public sealed class SatchelDocs
+    {
+        public string Linen { get; set; } = "";
+        public List<SatchelCard> Cards { get; set; } = [];
+        public List<SatchelPacket> Packets { get; set; } = [];
+    }
+
+    public sealed class SatchelCard
+    {
+        public string Id { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Accent { get; set; } = "";
+        public string OnAccent { get; set; } = "";
+        public string Edge { get; set; } = "";
+        public string Front { get; set; } = "";
+        public string Back { get; set; } = "";
+    }
+
+    public sealed class SatchelPacket
+    {
+        public string Id { get; set; } = "";
+        public string Title { get; set; } = "";
+        public List<string> Pages { get; set; } = [];
+    }
+}
+
+@code {
+    private RenderFragment Inspector => __builder =>
+    {
+        <section class="sa-card">
+            @switch (_screen)
+            {
+                case Screen.Locked when _lockReason is not null:
+                    <h2>Leaving present mode</h2>
+                    <p>Present mode is for handing the phone to someone. Leaving it asks for the owner's fingerprint or PIN first (the app calls <code>confirmIdentity(activity, "Leave present mode")</code>), so whoever holds the phone can't browse the rest of the wallet.</p>
+                    <p class="sa-try"><strong>Try it.</strong> Touch the fingerprint to go back to the card.</p>
+                    break;
+                case Screen.Locked:
+                    <h2>Locked by default</h2>
+                    <p>Satchel opens behind the phone's fingerprint or face unlock (BiometricPrompt, with the device PIN as fallback) and locks again when it goes to the background. Documents are encrypted at rest with Tink, using a key kept in the Android Keystore.</p>
+                    <p class="sa-try"><strong>Try it.</strong> Touch the fingerprint to open the wallet.</p>
+                    break;
+                case Screen.Home:
+                    <h2>The wallet</h2>
+                    <p>Documents rest as objects: cards overlap like cards in a wallet with their title band showing, paperwork sits below as stapled packets, all on a woven linen surface generated in code.</p>
+                    <p class="sa-try"><strong>Try it.</strong> Open a card to handle it, or a packet to page through it.</p>
+                    break;
+                case Screen.Card or Screen.Present:
+                    <h2>@(_screen == Screen.Present ? "Present mode" : "The card viewer")</h2>
+                    <p>
+                        A card is drawn as two sheets one card-thickness apart, so its edge shows as it turns. Dragging tilts it through
+                        <code>tanh</code> of the finger's travel, up to 35°. Let go and a spring takes over from wherever it is; fling sideways
+                        and it turns over at the finger's own speed. The highlight on the laminate is a fragment shader, ported line for line
+                        from the app's AGSL, with the light fixed top-left so the glare slides opposite to the tilt.
+                    </p>
+                    @if (_screen == Screen.Present)
+                    {
+                        <p>In the app, presenting raises the screen to full brightness, keeps it on and hides the system bars. Swiping down no longer closes the card, and leaving needs the owner's fingerprint.</p>
+                    }
+                    <div class="sa-actions">
+                        <button type="button" class="sa-chip dark" @onclick="ShowMe" disabled="@(_reduceMotion || (_screen == Screen.Present && _bothSides))">Show me a flip</button>
+                    </div>
+                    break;
+                case Screen.Packet:
+                    <h2>The stapled packet</h2>
+                    <p>
+                        Each page is a 30 × 40 mesh. Pulling the corner rolls the sheet around a thin cylinder whose axis is perpendicular to
+                        the pull, so a fully turned page folds about a line through the staple and the stapled corner never moves. Each vertex
+                        is Lambert-shaded from the same top-left light, and the paper's underside casts a three-layer shadow.
+                    </p>
+                    <p class="sa-try"><strong>Try it.</strong> Drag the page to the left, or pull its bottom corner up and left. Drag from the left edge to bring a page back, and click the staple to unstaple the packet.</p>
+                    break;
+                case Screen.Unstapled:
+                    <h2>Unstapled</h2>
+                    <p>Taking the staple out lays every page on the table at once. Pick a page and the packet is stapled back together, open at that page.</p>
+                    break;
+            }
+        </section>
+
+        @if (_screen is Screen.Card or Screen.Packet || (_screen == Screen.Present && !_bothSides))
+        {
+            <section class="sa-card">
+                <h2>Live values</h2>
+                <dl class="sa-readout" id="sa-readout"></dl>
+                <div class="sa-toggles">
+                    <label><input type="checkbox" checked="@_reduceMotion" @onchange="e => SetReduceMotion((bool)e.Value!)" /> Reduce motion</label>
+                    @if (_screen == Screen.Packet)
+                    {
+                        <label><input type="checkbox" checked="@_wireframe" @onchange="e => SetWireframe((bool)e.Value!)" /> Show the mesh while turning</label>
+                    }
+                    else
+                    {
+                        <label><input type="checkbox" checked="@_laminate" @onchange="e => SetLaminate((bool)e.Value!)" /> Laminate highlight</label>
+                    }
+                </div>
+                <p class="sa-note">@(_reduceMotion ? "With Reduce motion the card does not turn or tilt: its faces cross-fade, and pages cross-fade instead of curling, as in the app." : "Reduce motion follows your system setting; the app honours Android's version of it the same way.")</p>
+            </section>
+        }
+
+        <section class="sa-card">
+            <h2>Numbers from the source</h2>
+            <dl class="sa-consts">
+                <dt>Card shape</dt><dd>ID-1, 85.60 × 53.98 mm, aspect 1.586</dd>
+                <dt>Tilt</dt><dd>≤ 35°, half a card of travel for most of it</dd>
+                <dt>Springs</dt><dd>flip damping 0.72, stiffness 120; tilt 0.55, 200</dd>
+                <dt>Flip fling</dt><dd>over 600 dp/s, capped at 1,800°/s</dd>
+                <dt>Page turn</dt><dd>lands past halfway or on a 900 px/s fling</dd>
+                <dt>Curl radius</dt><dd>3.5% of the page height</dd>
+            </dl>
+        </section>
+    };
+
+    private RenderFragment About => __builder =>
+    {
+        <section class="sa-about" aria-labelledby="sa-about-title">
+            <h2 id="sa-about-title">About Satchel</h2>
+            <p class="sa-lede">
+                Satchel is a small, private Android app I built for myself: it keeps copies of everyday documents one tap away and shows
+                them like the real objects. ID cards are solid cards you can tilt and flip; paperwork is a stapled packet you page through.
+                It is meant for short, slightly stressful moments such as a traffic stop, an ID check or a rental counter, where speed and
+                not over-sharing matter more than features.
+            </p>
+            <div class="sa-about-grid">
+                <div class="sa-about-card">
+                    <h3>How it's built</h3>
+                    <ul>
+                        <li>Kotlin and Jetpack Compose, one activity, Room for the library and DataStore for settings.</li>
+                        <li>Gestures written as one pointer loop per viewer, so a drag, a pinch and a swipe-down never fight over a touch.</li>
+                        <li>Every transform is read in the draw phase: a gesture or a spring never recomposes the screen.</li>
+                        <li>An AGSL runtime shader for the laminate and <code>Canvas.drawBitmapMesh</code> for the page curl, both allocation-free per frame.</li>
+                        <li>Guided capture: find the card's edges, correct perspective, sample the edge colour; PDFs rendered page by page.</li>
+                    </ul>
+                </div>
+                <div class="sa-about-card">
+                    <h3>Private by design</h3>
+                    <ul>
+                        <li>No accounts, no servers, no network permission.</li>
+                        <li>Files encrypted with Tink (AES-256-GCM streaming), the key in the Android Keystore.</li>
+                        <li>Biometric lock on open and after time in the background; present mode needs it to leave.</li>
+                        <li>Screenshots and the recent-apps preview blocked (FLAG_SECURE).</li>
+                        <li>Backups are a single file encrypted with a passphrase the owner chooses.</li>
+                    </ul>
+                </div>
+                <div class="sa-about-card">
+                    <h3>What this page is</h3>
+                    <ul>
+                        <li>A JavaScript and WebGL port of the card and packet viewers, keeping the app's constants and maths.</li>
+                        <li>The laminate shader is the app's AGSL rewritten in GLSL; the curl mesh is the same 30 × 40 grid and Lambert shading.</li>
+                        <li>Every document is fictional, drawn in code and marked SPECIMEN. The app itself is a personal project with one user.</li>
+                    </ul>
+                </div>
+            </div>
+            <p class="sa-about-note">
+                Not an official digital ID: a stored image is a convenience copy, and whether it is accepted depends on the place and the
+                document. That non-goal is written into the app's design document.
+            </p>
+        </section>
+    };
+}

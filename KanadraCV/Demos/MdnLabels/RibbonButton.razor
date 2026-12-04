@@ -1,0 +1,13 @@
+@* A large ribbon button: 32px glyph over a caption of up to two lines. *@
+<button type="button" class="mdn-ribbon-btn" @onclick="OnClick" title="@Tooltip">
+    <i class="bi @Icon @IconColor" aria-hidden="true"></i>
+    <span>@Text</span>
+</button>
+
+@code {
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter] public string IconColor { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public string? Tooltip { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+}

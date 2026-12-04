@@ -1,0 +1,884 @@
+/* ── Playground page ──────────────────────────────────────────────────────── */
+
+.playground-wrapper {
+    position: relative;
+    z-index: 2;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 2rem 2rem 0;
+    max-width: 1100px;
+    margin: 0 auto;
+    color: rgba(210, 200, 240, 0.9);
+    box-sizing: border-box;
+}
+
+/* ── Tab bar ───────────────────────────────────────────────────────────────── */
+
+.tab-bar {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.tab-btn {
+    background: transparent;
+    border: 1px solid rgba(180, 120, 255, 0.2);
+    border-radius: 2rem;
+    padding: 0.4rem 1.1rem;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: rgba(180, 150, 220, 0.7);
+    cursor: pointer;
+    font-family: inherit;
+    letter-spacing: 0.02em;
+    transition: all 0.18s ease;
+}
+
+.tab-btn:hover {
+    border-color: rgba(180, 120, 255, 0.5);
+    color: rgba(210, 185, 250, 0.9);
+}
+
+.tab-btn.tab-active {
+    background: rgba(180, 120, 255, 0.15);
+    border-color: rgba(180, 120, 255, 0.55);
+    color: rgba(220, 195, 255, 1);
+}
+
+.tab-hidden {
+    display: none !important;
+}
+
+/* ── Demo card fills remaining height ──────────────────────────────────────── */
+
+.demo-card {
+    flex: 1;
+    min-height: 0;   /* flex child can shrink below content size */
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.playground-header {
+    margin-bottom: 1rem;
+}
+
+.playground-header h1 {
+    font-size: 2.4rem;
+    font-weight: 700;
+    color: rgba(240, 230, 255, 1);
+    margin: 0 0 0.4rem;
+    letter-spacing: -0.02em;
+}
+
+.playground-subhead {
+    font-size: 0.95rem;
+    color: rgba(180, 160, 220, 0.8);
+    margin: 0;
+}
+
+/* ── Demo card ─────────────────────────────────────────────────────────────── */
+
+.demo-card {
+    background: rgba(20, 5, 18, 0.6);
+    border: 1px solid rgba(180, 120, 255, 0.15);
+    border-radius: 1.25rem;
+    overflow: hidden;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    margin-bottom: 2rem;
+}
+
+.demo-card-header {
+    padding: 1.5rem 1.75rem 1rem;
+    border-bottom: 1px solid rgba(180, 120, 255, 0.1);
+}
+
+.demo-card-header h2 {
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: rgba(200, 170, 255, 1);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin: 0 0 0.35rem;
+}
+
+.demo-card-header p {
+    font-size: 0.88rem;
+    color: rgba(180, 160, 210, 0.75);
+    margin: 0;
+    line-height: 1.5;
+}
+
+/* ── Canvas ────────────────────────────────────────────────────────────────── */
+
+.demo-canvas {
+    display: block;
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    cursor: crosshair;
+}
+
+/* ── Controls grid ─────────────────────────────────────────────────────────── */
+
+.controls-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    border-top: 1px solid rgba(180, 120, 255, 0.1);
+    overflow-y: auto;
+    flex-shrink: 0;
+    max-height: 38vh;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(180, 120, 255, 0.25) transparent;
+}
+
+.control-section {
+    padding: 1.5rem 1.75rem;
+    border-right: 1px solid rgba(180, 120, 255, 0.08);
+}
+
+.control-section:last-child {
+    border-right: none;
+}
+
+.control-section h3 {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(180, 120, 255, 0.85);
+    margin: 0 0 1rem;
+}
+
+/* ── Slider rows ───────────────────────────────────────────────────────────── */
+
+.slider-row {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.75rem;
+}
+
+.slider-row label {
+    font-size: 0.8rem;
+    color: rgba(200, 185, 230, 0.8);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.slider-row input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(180, 120, 255, 0.2);
+    outline: none;
+    cursor: pointer;
+    grid-column: 1 / 2;
+}
+
+/* Keyboard focus ring for the range slider. */
+.slider-row input[type="range"]:focus-visible {
+    outline: 2px solid rgba(180, 120, 255, 0.9);
+    outline-offset: 4px;
+}
+
+.slider-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: rgba(180, 120, 255, 0.9);
+    cursor: pointer;
+    box-shadow: 0 0 6px rgba(180, 120, 255, 0.5);
+    transition: box-shadow 0.15s ease;
+}
+
+.slider-row input[type="range"]::-webkit-slider-thumb:hover {
+    box-shadow: 0 0 10px rgba(180, 120, 255, 0.8);
+}
+
+.slider-row input[type="range"]::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(180, 120, 255, 0.9);
+    cursor: pointer;
+}
+
+.slider-row span {
+    font-size: 0.75rem;
+    color: rgba(170, 150, 210, 0.7);
+    text-align: right;
+    min-width: 2.8rem;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Color swatch */
+.color-swatch {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    flex-shrink: 0;
+    min-width: 16px !important;
+}
+
+/* ── Reset button ──────────────────────────────────────────────────────────── */
+
+.reset-row {
+    margin-top: 1.25rem;
+}
+
+.pg-btn {
+    background: linear-gradient(135deg, rgba(28, 8, 24, 0.92), rgba(16, 4, 14, 0.92));
+    color: rgba(210, 185, 245, 1);
+    border: 1px solid rgba(180, 120, 255, 0.28);
+    border-radius: 0.45rem;
+    padding: 0.5rem 1.1rem;
+    font-size: 0.82rem;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-family: inherit;
+}
+
+.pg-btn:hover {
+    background: linear-gradient(135deg, rgba(55, 18, 48, 0.95), rgba(35, 10, 30, 0.95));
+    border-color: rgba(180, 120, 255, 0.6);
+    box-shadow: 0 0 16px rgba(180, 120, 255, 0.2);
+}
+
+/* ── Primary action button variant ────────────────────────────────────────── */
+
+.pg-btn-primary {
+    background: linear-gradient(135deg, rgba(80, 20, 70, 0.95), rgba(50, 10, 45, 0.95));
+    border-color: rgba(180, 120, 255, 0.5);
+}
+
+.pg-btn-primary:hover:not(:disabled) {
+    background: linear-gradient(135deg, rgba(110, 35, 100, 0.98), rgba(70, 15, 65, 0.98));
+    border-color: rgba(200, 140, 255, 0.75);
+    box-shadow: 0 0 20px rgba(180, 120, 255, 0.3);
+}
+
+.pg-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ── Digit Recognizer layout ───────────────────────────────────────────────── */
+
+.dr-layout {
+    display: flex;
+    gap: 0;
+    border-top: 1px solid rgba(180, 120, 255, 0.1);
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.dr-draw-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 1.5rem 1.5rem 1.5rem 1.75rem;
+    border-right: 1px solid rgba(180, 120, 255, 0.08);
+    flex-shrink: 0;
+}
+
+.draw-canvas {
+    display: block;
+    width: 280px;
+    height: 280px;
+    border-radius: 0.5rem;
+    border: 1px solid rgba(180, 120, 255, 0.2);
+    cursor: crosshair;
+    touch-action: none;
+}
+
+.draw-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    width: 280px;
+}
+
+.draw-brush-row {
+    flex: 1;
+    margin-bottom: 0;
+}
+
+.preview-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 280px;
+}
+
+.draw-preview {
+    display: block;
+    width: 84px;
+    height: 84px;
+    border: 1px solid rgba(180, 120, 255, 0.2);
+    border-radius: 0.3rem;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    flex-shrink: 0;
+}
+
+.preview-label {
+    font-size: 0.72rem;
+    color: rgba(160, 140, 200, 0.6);
+    line-height: 1.4;
+}
+
+/* ── Info panel ────────────────────────────────────────────────────────────── */
+
+.dr-info-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1.5rem 1.75rem;
+    min-width: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(180, 120, 255, 0.25) transparent;
+}
+
+/* ── Architecture display ──────────────────────────────────────────────────── */
+
+.dr-arch h3 {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(180, 120, 255, 0.85);
+    margin: 0 0 0.75rem;
+}
+
+.arch-flow {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.arch-node {
+    background: rgba(180, 120, 255, 0.08);
+    border: 1px solid rgba(180, 120, 255, 0.2);
+    border-radius: 0.4rem;
+    padding: 0.3rem 0.55rem;
+    font-size: 0.72rem;
+    color: rgba(200, 175, 240, 0.9);
+    text-align: center;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.arch-node small {
+    color: rgba(160, 130, 210, 0.7);
+    font-size: 0.65rem;
+}
+
+.arch-arrow {
+    color: rgba(140, 100, 200, 0.5);
+    font-size: 0.8rem;
+}
+
+.arch-params {
+    font-size: 0.72rem;
+    color: rgba(160, 140, 200, 0.6);
+    margin: 0.5rem 0 0;
+}
+
+/* ── Training section ──────────────────────────────────────────────────────── */
+
+.dr-train-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.dr-status {
+    font-size: 0.82rem;
+    color: rgba(190, 170, 230, 0.8);
+    margin: 0;
+    min-height: 1.2rem;
+}
+
+.dr-progress-track {
+    height: 4px;
+    background: rgba(180, 120, 255, 0.15);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.dr-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, rgba(140, 80, 220, 0.8), rgba(200, 140, 255, 0.9));
+    border-radius: 2px;
+    transition: width 0.4s ease;
+}
+
+.dr-epoch-label {
+    font-size: 0.75rem;
+    color: rgba(160, 140, 200, 0.65);
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── Results ───────────────────────────────────────────────────────────────── */
+
+.dr-results {
+    display: flex;
+    gap: 1.25rem;
+    align-items: flex-start;
+    flex-wrap: wrap;
+}
+
+.dr-prediction-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: rgba(180, 120, 255, 0.08);
+    border: 1px solid rgba(180, 120, 255, 0.25);
+    border-radius: 0.75rem;
+    padding: 0.6rem 1.1rem;
+    flex-shrink: 0;
+}
+
+.dr-prediction-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(180, 120, 255, 0.7);
+    margin-bottom: 0.1rem;
+}
+
+.dr-prediction-digit {
+    font-size: 3rem;
+    font-weight: 700;
+    color: rgba(220, 195, 255, 1);
+    line-height: 1;
+}
+
+.conf-bars {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 160px;
+}
+
+.conf-row {
+    display: grid;
+    grid-template-columns: 1rem 1fr 2.8rem;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.conf-digit {
+    font-size: 0.75rem;
+    color: rgba(170, 150, 210, 0.7);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.conf-bar-bg {
+    height: 6px;
+    background: rgba(180, 120, 255, 0.1);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.conf-bar-fill {
+    height: 100%;
+    background: rgba(140, 90, 210, 0.5);
+    border-radius: 3px;
+    transition: width 0.15s ease;
+}
+
+.conf-row.conf-winner .conf-bar-fill {
+    background: linear-gradient(90deg, rgba(160, 100, 240, 0.85), rgba(210, 150, 255, 0.9));
+}
+
+.conf-row.conf-winner .conf-digit {
+    color: rgba(210, 180, 255, 1);
+    font-weight: 600;
+}
+
+.conf-pct {
+    font-size: 0.68rem;
+    color: rgba(160, 140, 200, 0.65);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.dr-hint {
+    font-size: 0.82rem;
+    color: rgba(160, 140, 200, 0.55);
+    margin: 0;
+    font-style: italic;
+}
+
+.dr-status-msg {
+    font-size: 0.85rem;
+    color: rgba(180, 155, 230, 0.75);
+    margin: 0;
+}
+
+.dr-not-found {
+    background: rgba(255, 120, 80, 0.06);
+    border: 1px solid rgba(255, 120, 80, 0.2);
+    border-radius: 0.6rem;
+    padding: 1rem 1.25rem;
+    font-size: 0.83rem;
+    color: rgba(220, 190, 180, 0.85);
+    line-height: 1.6;
+}
+
+.dr-not-found p { margin: 0 0 0.5rem; }
+.dr-not-found p:last-of-type { margin-bottom: 0; }
+
+.dr-code {
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(180, 120, 255, 0.15);
+    border-radius: 0.4rem;
+    padding: 0.6rem 0.9rem;
+    font-size: 0.78rem;
+    font-family: 'Consolas', 'Courier New', monospace;
+    color: rgba(200, 185, 240, 0.85);
+    white-space: pre;
+    display: block;
+    margin: 0.5rem 0;
+    overflow-x: auto;
+}
+
+.dr-code-note {
+    font-size: 0.75rem;
+    color: rgba(170, 150, 200, 0.6);
+    margin: 0.25rem 0 0;
+}
+
+.dr-code-note code {
+    background: rgba(180, 120, 255, 0.1);
+    padding: 0.1rem 0.35rem;
+    border-radius: 3px;
+    font-size: 0.75rem;
+}
+
+/* ── Emergent Systems sub-nav ──────────────────────────────────────────────── */
+
+.es-subnav {
+    display: flex;
+    gap: 0.35rem;
+    padding: 0.75rem 1.25rem 0;
+    border-bottom: 1px solid rgba(180, 120, 255, 0.1);
+}
+
+.es-tab {
+    background: transparent;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 0.45rem 0.45rem 0 0;
+    padding: 0.35rem 0.9rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: rgba(160, 130, 210, 0.65);
+    cursor: pointer;
+    font-family: inherit;
+    letter-spacing: 0.04em;
+    transition: all 0.15s ease;
+    margin-bottom: -1px;
+}
+
+.es-tab:hover {
+    color: rgba(200, 175, 245, 0.9);
+    border-color: rgba(180, 120, 255, 0.25);
+}
+
+.es-tab.es-active {
+    background: rgba(180, 120, 255, 0.1);
+    border-color: rgba(180, 120, 255, 0.35);
+    color: rgba(220, 195, 255, 1);
+}
+
+/* ── Emergent Systems controls bar ────────────────────────────────────────── */
+
+.es-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.75rem 1.25rem 0.85rem;
+    border-top: 1px solid rgba(180, 120, 255, 0.1);
+    flex-shrink: 0;
+}
+
+.es-ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.es-label {
+    font-size: 0.78rem;
+    color: rgba(180, 155, 225, 0.8);
+    white-space: nowrap;
+    min-width: 5.5rem;
+    flex-shrink: 0;
+}
+
+.es-val {
+    font-size: 0.72rem;
+    color: rgba(160, 140, 205, 0.65);
+    min-width: 2.5rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.es-ctrl-row input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    flex: 1; min-width: 80px; max-width: 150px;
+    height: 3px; border-radius: 2px;
+    background: rgba(180, 120, 255, 0.2); outline: none; cursor: pointer;
+}
+
+/* Keyboard focus ring for the range slider. */
+.es-ctrl-row input[type="range"]:focus-visible {
+    outline: 2px solid rgba(180, 120, 255, 0.9);
+    outline-offset: 4px;
+}
+
+.es-ctrl-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: rgba(170, 110, 245, 0.9); cursor: pointer;
+    box-shadow: 0 0 6px rgba(180, 120, 255, 0.45);
+}
+
+.es-ctrl-row input[type="range"]::-moz-range-thumb {
+    width: 12px; height: 12px; border-radius: 50%; border: none;
+    background: rgba(170, 110, 245, 0.9); cursor: pointer;
+}
+
+.es-btn-group {
+    display: flex;
+    gap: 0.3rem;
+}
+
+.es-brush-active {
+    background: linear-gradient(135deg, rgba(90, 30, 80, 0.95), rgba(60, 15, 55, 0.95)) !important;
+    border-color: rgba(200, 140, 255, 0.65) !important;
+    box-shadow: 0 0 12px rgba(180, 120, 255, 0.25) !important;
+}
+
+.es-hint {
+    font-size: 0.8rem;
+    color: rgba(150, 130, 195, 0.6);
+    margin: 0;
+    font-style: italic;
+    line-height: 1.5;
+}
+
+.es-hint-inline {
+    font-size: 0.75rem;
+    color: rgba(140, 120, 185, 0.55);
+    font-style: italic;
+}
+
+/* ── Responsive ────────────────────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+    .dr-layout {
+        flex-direction: column;
+    }
+
+    .dr-draw-panel {
+        border-right: none;
+        border-bottom: 1px solid rgba(180, 120, 255, 0.08);
+        padding-bottom: 1.25rem;
+        align-items: flex-start;
+    }
+
+    .controls-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .control-section:nth-child(2) {
+        border-right: none;
+    }
+
+    .control-section:nth-child(3) {
+        grid-column: 1 / -1;
+        border-right: none;
+        border-top: 1px solid rgba(180, 120, 255, 0.08);
+    }
+}
+
+@media (max-width: 600px) {
+    .playground-wrapper {
+        padding: 2rem 1rem 3rem;
+        height: 100vh;
+        overflow-y: auto;
+    }
+
+    .playground-header h1 {
+        font-size: 1.8rem;
+    }
+
+    .demo-canvas {
+        height: 40vh;
+    }
+
+    .controls-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .control-section {
+        border-right: none;
+        border-top: 1px solid rgba(180, 120, 255, 0.08);
+    }
+
+    .control-section:first-child {
+        border-top: none;
+    }
+}
+
+/* ── Graph Visualizer ──────────────────────────────────────────────────────── */
+
+.gv-mode-row {
+    display: flex;
+    gap: 0.2rem;
+    margin-bottom: 0.6rem;
+}
+
+.gv-mode-row .es-tab {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.73rem;
+}
+
+.gv-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.28rem;
+    margin-bottom: 0.55rem;
+}
+
+.gv-preset-btn {
+    padding: 0.25rem 0.6rem !important;
+    font-size: 0.73rem !important;
+}
+
+.gv-input-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.35rem;
+}
+
+.gv-input-label {
+    font-size: 0.76rem;
+    color: rgba(180, 155, 225, 0.8);
+    white-space: nowrap;
+    min-width: 3.6rem;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-style: italic;
+}
+
+.gv-input {
+    flex: 1;
+    min-width: 0;
+    background: rgba(8, 3, 14, 0.75);
+    border: 1px solid rgba(180, 120, 255, 0.25);
+    border-radius: 0.4rem;
+    color: rgba(215, 195, 255, 0.95);
+    font-size: 0.8rem;
+    font-family: 'Consolas', 'Courier New', monospace;
+    padding: 0.3rem 0.55rem;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gv-input:focus {
+    border-color: rgba(180, 120, 255, 0.55);
+    box-shadow: 0 0 8px rgba(180, 120, 255, 0.12);
+}
+
+/* Restore a visible focus ring for keyboard users. */
+.gv-input:focus-visible {
+    outline: 2px solid rgba(180, 120, 255, 0.9);
+    outline-offset: 2px;
+}
+
+.gv-check-row {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 0.7rem;
+    flex-wrap: wrap;
+}
+
+.gv-check-label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    color: rgba(200, 180, 238, 0.85);
+    cursor: pointer;
+    user-select: none;
+}
+
+.gv-check-label input[type="checkbox"] {
+    accent-color: rgba(180, 120, 255, 0.9);
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+}
+
+.gv-matrix {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    font-variant-numeric: tabular-nums;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 0.82rem;
+    color: rgba(205, 180, 245, 0.9);
+    background: rgba(180, 120, 255, 0.05);
+    border: 1px solid rgba(180, 120, 255, 0.15);
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    margin-top: 0.4rem;
+}
+
+.gv-mat-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.gv-mat-bracket {
+    font-size: 1.55rem;
+    line-height: 1.1;
+    color: rgba(155, 105, 225, 0.5);
+    font-style: normal;
+}
+
+.gv-mat-cell {
+    min-width: 3.8rem;
+    text-align: right;
+    color: rgba(210, 185, 252, 0.9);
+}

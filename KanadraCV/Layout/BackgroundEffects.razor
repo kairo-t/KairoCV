@@ -1,0 +1,21 @@
+@inject IJSRuntime JS
+<div class="background-container">
+    <canvas @ref="_canvas"></canvas>
+</div>
+
+@code {
+    private ElementReference _canvas;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("WebGL.init", _canvas);
+            await JS.InvokeVoidAsync("WebGL.resizeCanvas", _canvas);
+            await JS.InvokeVoidAsync("WebGL.startRenderLoop", _canvas);
+
+            // Listen for window resize to adjust canvas
+            await JS.InvokeVoidAsync("WebGL.bindResizeHandler", _canvas);
+        }
+    }
+}

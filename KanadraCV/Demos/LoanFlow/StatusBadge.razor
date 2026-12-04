@@ -1,0 +1,26 @@
+@* Renders an inline pill for a loan/checklist status. Shared across pages. *@
+<span class="badge-pill @CssClass">
+    <i class="@Icon"></i>
+    @Label
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Status { get; set; } = "";
+
+    private string CssClass => Status switch
+    {
+        "Complete" or "Completed" => "badge-complete",
+        "In Progress" => "badge-progress",
+        "At Risk" or "Overdue" => "badge-risk",
+        "Pending" or "Open" => "badge-pending",
+        "Draft" => "badge-draft",
+        _ => "badge-open",
+    };
+
+    private string Icon => Status is "Complete" or "Completed" ? "bi bi-check-circle"
+                            : Status is "At Risk" or "Overdue" ? "bi bi-exclamation-triangle"
+                            : Status is "Pending" ? "bi bi-clock"
+                            : "bi bi-circle";
+
+    private string Label => Status;
+}

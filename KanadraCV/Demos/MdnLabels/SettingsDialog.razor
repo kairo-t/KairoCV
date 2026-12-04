@@ -1,0 +1,48 @@
+@inject LabelDataService Data
+@* FrmPropiedades, in its two modes: the SAP Business One connection and the app's own
+   database. The original tested the connection before saving; here only the starting demo
+   server "connects", so the failure path can be seen too. *@
+
+<MdnDialog Title="@(Sap ? "SAP B1 settings" : "Application settings")" Width="340" OnAccept="Accept" OnCancel="() => OnClose.InvokeAsync()">
+    <div class="mdn-form">
+        <label for="mdn-set-server">Server:</label>
+        <input id="mdn-set-server" class="mdn-input" @bind="_s.Server" @bind:event="oninput" autocomplete="off" spellcheck="false" />
+
+        <label for="mdn-set-db">Database:</label>
+        <input id="mdn-set-db" class="mdn-input" @bind="_s.Database" @bind:event="oninput" autocomplete="off" spellcheck="false" />
+
+        <label for="mdn-set-user">User:</label>
+        <input id="mdn-set-user" class="mdn-input" @bind="_s.User" @bind:event="oninput" autocomplete="off" spellcheck="false" />
+
+        <label for="mdn-set-pass">Password:</label>
+        <input id="mdn-set-pass" class="mdn-input" type="password" @bind="_s.Password" @bind:event="oninput" autocomplete="off" />
+
+        <label for="mdn-set-folder">Update folder:</label>
+        <span class="mdn-button-edit">
+            <input id="mdn-set-folder" class="mdn-input" @bind="_s.UpdateFolder" @bind:event="oninput" autocomplete="off" spellcheck="false" />
+            <button type="button" class="mdn-edit-btn" aria-label="Browse" title="Browse"
+                    @onclick='() => Messages.ShowAsync("Folder browsing isn\u2019t available in the browser demo. Type a path instead.", "Update folder")'>…</button>
+        </span>
+    </div>
+    <p class="mdn-dialog-hint">Demo: only the server shown when the dialog opened will connect.</p>
+</MdnDialog>
+
+@code {
+    private ConnectionSettings _s = new();
+
+    [CascadingParameter] public MessageBoxState Messages { get; set; } = default!;
+    [Parameter] public bool Sap { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized() => _s = (Sap ? Data.SapSettings : Data.AppSettings).Clone();
+
+    private async Task Accept()
+    {
+        if (!Data.TrySave(Sap, _s))
+        {
+            await Messages.ShowAsync("Could not connect. Check your details and try again.");
+            return;
+        }
+        await OnClose.InvokeAsync();
+    }
+}

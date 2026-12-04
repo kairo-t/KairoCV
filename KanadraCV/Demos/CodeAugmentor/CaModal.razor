@@ -1,0 +1,44 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+@* A classic Windows modal form: caption with a close button, a body, and a right-aligned button
+   row. Escape cancels. Focus goes to the element matching FocusSelector and comes back on close. *@
+
+<div class="ca-modal-layer" @onkeydown="OnKey">
+    <div class="ca-dialog" style="width:@(Width)px" role="dialog" aria-modal="true" aria-labelledby="@_titleId" @ref="_root">
+        <div class="ca-caption">
+            <span id="@_titleId" class="ca-caption-text">@Title</span>
+            <button type="button" class="ca-caption-close" aria-label="Close" @onclick="() => OnCancel.InvokeAsync()">&#x2715;</button>
+        </div>
+        <div class="ca-dialog-body">
+            @ChildContent
+        </div>
+        <div class="ca-dialog-buttons">
+            @Buttons
+        </div>
+    </div>
+</div>
+
+@code {
+    private static int _nextId;
+    private readonly string _titleId = $"ca-dlg-{Interlocked.Increment(ref _nextId)}";
+    private ElementReference _root;
+
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public int Width { get; set; } = 340;
+    [Parameter] public string FocusSelector { get; set; } = ".ca-dialog-buttons button";
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Buttons { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("CodeAugmentor.openModal", _root, FocusSelector);
+    }
+
+    public ValueTask DisposeAsync() => JS.InvokeVoidAsync("CodeAugmentor.closeModal");
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await OnCancel.InvokeAsync();
+    }
+}

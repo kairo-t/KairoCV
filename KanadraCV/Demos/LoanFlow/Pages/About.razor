@@ -1,0 +1,56 @@
+@page "/demos/loanflow/about"
+@inject DemoDataService Data
+
+<PageTitle>LoanFlow Demo - About this demo</PageTitle>
+
+<div class="page-head">
+    <div>
+        <p class="page-eyebrow">Information</p>
+        <h1 class="page-title">About this demo</h1>
+        <p class="page-subtitle">A functional UI prototype running entirely on fictional data.</p>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card-panel mb-3">
+            <div class="card-head"><h5><i class="bi bi-info-circle"></i>What it is</h5></div>
+            <div class="card-body">
+                <p><strong>LoanFlow Demo</strong> is a standalone, generic UI for a home-loan operations desk — built as a design/prototype artifact, not as a production system.</p>
+                <p class="mb-0">Everything in it is fictional: borrowers, partners, staff, loan amounts, dates, statuses. There is no database, no external service, no authentication, and no telemetry of any kind. Your changes stay in this browser tab only — nobody else sees them.</p>
+            </div>
+        </div>
+        <div class="card-panel">
+            <div class="card-head"><h5><i class="bi bi-list-ul"></i>What is inside</h5></div>
+            <div class="card-body">
+                <ul class="mb-0">
+                    <li><strong>Dashboard</strong> — live-computed KPIs and recent activity across the book.</li>
+                    <li><strong>My Loans</strong> — search, sort, filter and paginate the fictional book.</li>
+                    <li><strong>Loan detail</strong> — milestones, task checklist, and per-item checklist progress.</li>
+                    <li><strong>Checklist Interface</strong> — per-loan checklist monitor with compact view.</li>
+                    <li><strong>Checklist Admin</strong> — template catalog with activation toggles and a one-click data reset.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card-panel">
+            <div class="card-head"><h5><i class="bi bi-bar-chart"></i>Demo inventory</h5></div>
+            <div class="card-body">
+                <div class="kv-row"><span class="kv-label">Loans</span><span class="kv-value">@Data.Loans.Count</span></div>
+                <div class="kv-row"><span class="kv-label">Checklist templates</span><span class="kv-value">@Data.Templates.Count</span></div>
+                <div class="kv-row"><span class="kv-label">Checklist items</span><span class="kv-value">@Data.Loans.Sum(l => l.ChecklistTotal)</span></div>
+                <div class="kv-row"><span class="kv-label">Items complete</span><span class="kv-value">@Data.Loans.Sum(l => l.ChecklistDone)</span></div>
+                <div class="kv-row"><span class="kv-label">Tasks</span><span class="kv-value">@Data.Loans.Sum(l => l.Tasks.Count)</span></div>
+                <div class="kv-row"><span class="kv-label">Committed volume</span><span class="kv-value">@Money(Data.Loans.Sum(l => l.Amount))</span></div>
+            </div>
+        </div>
+        <div class="card-panel mt-3">
+            <div class="card-head"><h5><i class="bi bi-gear-wide-connected"></i>Tech</h5></div>
+            <div class="card-body small-note">
+                <p class="mb-1">C# · Blazor WebAssembly · hand-written CSS</p>
+                <p class="mb-0">The whole app runs client-side in your browser. All state is in-memory and resets when you reload the page (or press <em>Reset demo data</em> on the Admin page).</p>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,733 @@
+@page "/demos/legba"
+@implements IDisposable
+@inject HttpClient Http
+@inject IJSRuntime JS
+@* ProjectLegba (`legba`): a .NET global tool that gives a coding agent one C# file per HTTP endpoint (a "view") instead of
+   the whole solution, and writes the agent's edits back to src/ all or nothing. This page shows the tool's real output on
+   its own test solution (tests/fixtures/Shop): wwwroot/data/demos/legba.json holds the generated views, their manifest
+   entries, the source files and the recorded output of every command, produced by running legba itself. Every style is
+   scoped under lg- classes (wwwroot/css/LegbaDemo.css). *@
+
+<PageTitle>Legba Demo - task-shaped views of a C# solution for coding agents</PageTitle>
+
+<div class="lg-page">
+    <div class="lg-stage">
+        <div class="lg-stage-head">
+            <a class="lg-pill" href="demos"><span aria-hidden="true">&larr;</span> All demos</a>
+            <div class="lg-stage-heading">
+                <h1 class="lg-stage-title">Legba <span class="lg-stage-subtitle">Task-shaped views of a C# solution for coding agents</span></h1>
+                <span class="lg-stage-note">Recorded from the real tool on its Shop test solution · runs entirely in your browser</span>
+            </div>
+            <div class="lg-stage-actions">
+                <button type="button" class="lg-pill" @onclick="ResetDemo" disabled="@(_data is null)"><span aria-hidden="true">&#x21ba;</span> Reset demo</button>
+            </div>
+        </div>
+
+        <div class="lg-stage-tips">
+            <div class="lg-step"><span class="lg-step-num" aria-hidden="true">1</span><span>Pick an endpoint view on the left</span></div>
+            <div class="lg-step"><span class="lg-step-num" aria-hidden="true">2</span><span>Click any fragment to see where it lives in <code>src/</code></span></div>
+            <div class="lg-step"><span class="lg-step-num" aria-hidden="true">3</span><span>Try an edit on the right, then run <code>legba build</code></span></div>
+        </div>
+
+        @if (_data is null)
+        {
+            <div class="lg-loading">@(_loadError ?? "Loading the Shop solution and its views…")</div>
+        }
+        else
+        {
+            <div class="lg-workbench">
+                <div class="lg-ide">
+                    <div class="lg-chrome">
+                        <span class="lg-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                        <span class="lg-chrome-title">Shop &mdash; @(_sourceTab is null ? _view.Path : _sourceTab)</span>
+                    </div>
+
+                    <div class="lg-ide-body">
+                        <nav class="lg-explorer" aria-label="Files">
+                            <div class="lg-explorer-head">Explorer</div>
+
+                            <div class="lg-tree-section">.legba/views <span class="lg-tree-hint">generated, gitignored</span></div>
+                            @foreach (var view in _data.Views)
+                            {
+                                var active = _sourceTab is null && view == _view;
+                                <button type="button" class="lg-tree-item lg-tree-view @(active ? "active" : "")" @onclick="() => OpenView(view)" title="@view.Path">
+                                    <span class="lg-tree-icon" aria-hidden="true">@(view.Kind == "endpoint" ? "⇄" : "ƒ")</span>
+                                    <span class="lg-tree-name">@(view.Kind == "endpoint" ? view.Title : "_symbols/" + view.FileName)</span>
+                                    <span class="lg-tree-tokens">@Tokens(view).ToString("N0")</span>
+                                </button>
+                            }
+
+                            <div class="lg-tree-section">src/ and tests/ <span class="lg-tree-hint">the real solution</span></div>
+                            @foreach (var group in SourceGroups)
+                            {
+                                <div class="lg-tree-folder">@group.Key</div>
+                                @foreach (var file in group)
+                                {
+                                    var used = _usedFiles.Contains(file);
+                                    <button type="button" class="lg-tree-item lg-tree-file @(used ? "used" : "") @(_sourceTab == file ? "active" : "")" @onclick="() => OpenSource(file, null)" title="@(used ? "Has fragments in this view" : file)">
+                                        <span class="lg-tree-dot" aria-hidden="true"></span>
+                                        <span class="lg-tree-name">@file[(group.Key.Length + 1)..]</span>
+                                    </button>
+                                }
+                            }
+                        </nav>
+
+                        <div class="lg-editor-col">
+                            <div class="lg-tabs" role="tablist">
+                                <button type="button" role="tab" aria-selected="@(_sourceTab is null)" class="lg-tab @(_sourceTab is null ? "active" : "")" @onclick="() => _sourceTab = null">
+                                    @_view.FileName
+                                    @if (_scenario is not null)
+                                    {
+                                        <span class="lg-tab-dirty" title="Edited">&#x25CF;</span>
+                                    }
+                                </button>
+                                @if (_sourceTab is not null)
+                                {
+                                    <span class="lg-tab active" role="tab" aria-selected="true">
+                                        @_sourceTab[(_sourceTab.LastIndexOf('/') + 1)..]
+                                        <button type="button" class="lg-tab-close" aria-label="Close" @onclick="() => _sourceTab = null">&#x2715;</button>
+                                    </span>
+                                }
+                            </div>
+
+                            <div class="lg-code" @ref="_codeEl">
+                                @if (_sourceTab is null)
+                                {
+                                    @ViewCode
+                                }
+                                else
+                                {
+                                    @SourceCode
+                                }
+                            </div>
+
+                            <div class="lg-terminal">
+                                <div class="lg-term-bar">
+                                    <span class="lg-term-title">Terminal</span>
+                                    <span class="lg-term-buttons">
+                                        @if (_scenario is not null && !_ran)
+                                        {
+                                            <button type="button" class="lg-term-run" @onclick="RunScenario" disabled="@_running">&#x25B6; @RunLabel</button>
+                                        }
+                                        <button type="button" class="lg-term-cmd" @onclick='() => RunCommand("views")' disabled="@_running">legba views</button>
+                                        <button type="button" class="lg-term-cmd" @onclick='() => RunCommand("levels")' disabled="@_running">legba levels</button>
+                                        <button type="button" class="lg-term-cmd" @onclick='() => RunCommand("entry")' disabled="@_running">--entry-points</button>
+                                        <button type="button" class="lg-term-cmd" @onclick="ClearTerminal" disabled="@_running" aria-label="Clear terminal">clear</button>
+                                    </span>
+                                </div>
+                                <div class="lg-term-body" @ref="_termEl" aria-live="polite">
+                                    @foreach (var entry in _terminal)
+                                    {
+                                        <div class="lg-term-entry">
+                                            <div class="lg-term-prompt"><span class="lg-term-ps">shop $</span> @entry.Typed@if (entry.Typing){<span class="lg-caret"></span>}</div>
+                                            @if (entry.Shown)
+                                            {
+                                                @foreach (var line in entry.Run.Out.Split('\n'))
+                                                {
+                                                    @TermLine(line)
+                                                }
+                                                <div class="lg-term-exit @(entry.Run.Exit == 0 ? "ok" : "fail")">exit code @entry.Run.Exit@ExitNote(entry.Run.Exit)</div>
+                                            }
+                                            else if (!entry.Typing)
+                                            {
+                                                <div class="lg-term-wait"><span class="lg-spinner" aria-hidden="true"></span> running</div>
+                                            }
+                                        </div>
+                                    }
+                                    @if (_terminal.Count == 0)
+                                    {
+                                        <div class="lg-term-empty">Run a command, or pick an edit on the right and run it.</div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <aside class="lg-inspector" aria-label="Edits and fragment details">
+                    @Inspector
+                </aside>
+            </div>
+        }
+    </div>
+
+    <section class="lg-about" aria-labelledby="lg-about-title">
+        <h2 id="lg-about-title">About Legba</h2>
+        <p class="lg-lede">
+            Coding agents spend most of their tokens reading code, and they get worse when one change is spread over many files.
+            A layered .NET solution spreads every feature over four or more projects. <code>legba</code> is a .NET global tool that compiles
+            one C# file per HTTP endpoint holding everything that endpoint touches, marks what the agent may change, and writes the
+            agent's edits back into the real files before any <code>dotnet</code> command runs. <code>src/</code> stays the only source of
+            truth; <code>.legba/</code> is a cache you can delete.
+        </p>
+        <div class="lg-about-grid">
+            <div class="lg-about-card">
+                <h3>What a view holds</h3>
+                <ul>
+                    <li><strong>The endpoint and what it calls.</strong> Its handler and request and response types, then the members it calls with full bodies, then one more level as signatures. Anything further is named in a footer.</li>
+                    <li><strong>Who may change what.</strong> Code only this endpoint uses is <code>edit</code>. Code other endpoints use is <code>readonly used-by=N</code>; opening a symbol view makes it editable with its callers in sight.</li>
+                    <li><strong>Calls through DI and a mediator,</strong> resolved to the one implementation with <code>via=DI(…)</code> or <code>via=Send(…)</code>. Two candidates give the interface as a signature and both names. It never guesses.</li>
+                    <li><strong>The tests</strong> that exercise the editable code, as editable fragments at the end.</li>
+                </ul>
+            </div>
+            <div class="lg-about-card">
+                <h3>What happens on <code>legba build</code></h3>
+                <ul>
+                    <li>A three-way check per fragment against the hash recorded when the view was generated: a human edit in <code>src/</code> always wins, and an edit on both sides is a conflict.</li>
+                    <li>Edits are applied to an in-memory Roslyn solution, then the level and architecture rules from <code>legba.json</code> are checked. <code>src/</code> is written only if everything passes.</li>
+                    <li>The real <code>dotnet build</code> runs, and its diagnostics are mapped from <code>src/</code> back to view lines.</li>
+                    <li>Exit codes an agent can act on: 0 ok, 1 the build failed, 2 the edit was rejected, 3 internal error, 4 usage.</li>
+                </ul>
+            </div>
+            <div class="lg-about-card">
+                <h3>How it's built</h3>
+                <ul>
+                    <li>C# on .NET 10 with Roslyn: <code>MSBuildWorkspace</code> to load the solution, <code>SymbolFinder</code> for references, syntax-node replacement that keeps every other byte, including BOMs and line endings.</li>
+                    <li>Deterministic and offline: no network and no LLM inside the tool. The same <code>src/</code> always gives byte-identical views.</li>
+                    <li>Unit and golden-file tests, plus 17 black-box acceptance tests that run the CLI against a fresh copy of the Shop solution.</li>
+                    <li>Measured on the fixture: <code>legba build</code> adds about 2.8 s to a 1.8 s <code>dotnet build</code>, mostly loading the workspace.</li>
+                    <li>A benchmark folder with ten tasks, hidden graders and reset scripts, to compare an agent with and without views.</li>
+                </ul>
+            </div>
+        </div>
+        <p class="lg-about-note">
+            The Shop solution is deliberately small (four projects, about @_solutionTokens.ToString("N0") tokens), so here a view is
+            roughly a third of the whole tree. The point of views is solutions too large for an agent to read at all.
+        </p>
+    </section>
+</div>
+
+@code {
+    private LegbaData? _data;
+    private string? _loadError;
+    private ViewFile _view = null!;
+    private string[] _lines = [];
+    private List<List<CSharpHighlighter.Token>> _highlighted = [];
+    private List<ViewFragment> _fragments = [];
+    private Dictionary<int, ViewFragment> _lineFragment = [];
+    private HashSet<int> _changed = [];
+    private HashSet<string> _usedFiles = [];
+    private string? _selectedKey;
+    private string? _sourceTab;
+    private (int Start, int End)? _sourceRange;
+    private int? _flashLine;
+    private int _solutionTokens;
+    private Dictionary<string, int> _viewTokens = [];
+
+    private ScenarioRun? _scenario;
+    private bool _ran;
+    private bool _running;
+    private readonly List<TermEntry> _terminal = [];
+    private CancellationTokenSource _cts = new();
+    private ElementReference _codeEl;
+    private ElementReference _termEl;
+    private bool _scrollCode;
+    private bool _scrollTerm;
+
+    private sealed class TermEntry(CommandRun run)
+    {
+        public CommandRun Run { get; } = run;
+        public string Typed { get; set; } = "";
+        public bool Typing { get; set; } = true;
+        public bool Shown { get; set; }
+    }
+
+    private IEnumerable<IGrouping<string, string>> SourceGroups => _data!.Files.Keys
+        .Where(f => f.EndsWith(".cs"))
+        .GroupBy(f => string.Join('/', f.Split('/').Take(2)));
+
+    private string RunLabel => _scenario?.Runs.Count > 1 ? $"Run the {_scenario.Runs.Count} commands" : "Run legba build";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _data = await Http.GetFromJsonAsync<LegbaData>("data/demos/legba.json");
+        }
+        catch (Exception ex)
+        {
+            _loadError = "Could not load the demo data: " + ex.Message;
+            return;
+        }
+
+        if (_data is null) return;
+
+        _solutionTokens = _data.Files.Where(f => f.Key.EndsWith(".cs")).Sum(f => f.Value.Length) / 4;
+        // The token estimates legba itself printed in `legba views`.
+        foreach (var line in _data.Commands["views"].Out.Split('\n').Skip(1))
+        {
+            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 5 && int.TryParse(parts[^1], out var tokens)) _viewTokens[parts[^3]] = tokens;
+        }
+
+        ResetDemo();
+    }
+
+    private int Tokens(ViewFile view) => _viewTokens.TryGetValue(view.Path, out var t) ? t : view.Tokens;
+
+    private ViewFile PostOrders => _data!.Views.First(v => v.Target == "POST /orders");
+
+    private void ResetDemo()
+    {
+        if (_data is null) return;
+        CancelPlayback();
+        _scenario = null;
+        _ran = false;
+        _terminal.Clear();
+        _terminal.Add(new TermEntry(_data.Commands["views"]) { Typed = _data.Commands["views"].Cmd, Typing = false, Shown = true });
+        SetView(PostOrders, PostOrders.Text, []);
+        _selectedKey = "f3";
+        _scrollTerm = true;
+    }
+
+    private void SetView(ViewFile view, string text, IEnumerable<int> changed)
+    {
+        _view = view;
+        _sourceTab = null;
+        _lines = text.TrimEnd('\n').Split('\n');
+        _highlighted = _lines.Select(CSharpHighlighter.Line).ToList();
+        _fragments = ViewParser.Parse(_lines);
+        _lineFragment = [];
+        foreach (var f in _fragments)
+            for (var l = f.StartLine; l <= f.EndLine; l++) _lineFragment[l] = f;
+        _changed = changed.ToHashSet();
+        _usedFiles = view.Fragments.Select(f => f.File).ToHashSet();
+        _selectedKey = null;
+        _flashLine = null;
+    }
+
+    private void OpenView(ViewFile view)
+    {
+        if (_running) CancelPlayback();
+        _scenario = null;
+        _ran = false;
+        SetView(view, view.Text, []);
+        _scrollCode = true;
+    }
+
+    private void OpenSource(string file, (int, int)? range)
+    {
+        _sourceTab = file;
+        _sourceRange = range;
+        _scrollCode = true;
+    }
+
+    private void SelectFragment(string key)
+    {
+        _selectedKey = _selectedKey == key ? null : key;
+    }
+
+    private void ToggleFromList(ViewFragment f)
+    {
+        if (_selectedKey == f.Key)
+        {
+            _selectedKey = null;
+            return;
+        }
+
+        _selectedKey = f.Key;
+        _sourceTab = null;
+        _flashLine = f.MarkerLine;
+        _scrollCode = true;
+    }
+
+    private ManifestFragment? Manifest(string key) =>
+        (_scenario is not null ? PostOrders : _view).Fragments.FirstOrDefault(f => f.Key == key);
+
+    // ── Scenarios and the terminal ──
+
+    private void LoadScenario(string id)
+    {
+        if (_data is null) return;
+        CancelPlayback();
+        _scenario = _data.Scenarios.First(s => s.Id == id);
+        _ran = false;
+        SetView(PostOrders, _scenario.Text, _scenario.Changed);
+        _flashLine = _scenario.Changed.FirstOrDefault();
+        _scrollCode = true;
+    }
+
+    private async Task RunScenario()
+    {
+        if (_scenario is null) return;
+        var runs = _scenario.Runs.ToList();
+        await Play(runs);
+        if (_scenario is not null) _ran = true;
+    }
+
+    private async Task RunCommand(string name)
+    {
+        if (_data is null) return;
+        await Play([_data.Commands[name]]);
+    }
+
+    private void ClearTerminal() => _terminal.Clear();
+
+    private async Task Play(List<CommandRun> runs)
+    {
+        CancelPlayback();
+        var token = _cts.Token;
+        _running = true;
+        try
+        {
+            foreach (var run in runs)
+            {
+                var entry = new TermEntry(run);
+                _terminal.Add(entry);
+                for (var i = 1; i <= run.Cmd.Length; i += 2)
+                {
+                    entry.Typed = run.Cmd[..i];
+                    _scrollTerm = true;
+                    StateHasChanged();
+                    await Task.Delay(14, token);
+                }
+
+                entry.Typed = run.Cmd;
+                entry.Typing = false;
+                _scrollTerm = true;
+                StateHasChanged();
+                // build and test load the workspace and run dotnet; the rest are quick.
+                await Task.Delay(run.Cmd.Contains("build") ? 1100 : 350, token);
+                entry.Shown = true;
+                _scrollTerm = true;
+                StateHasChanged();
+                await Task.Delay(250, token);
+            }
+        }
+        catch (TaskCanceledException)
+        {
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+
+    private void CancelPlayback()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+        _cts = new CancellationTokenSource();
+        foreach (var e in _terminal)
+        {
+            e.Typed = e.Run.Cmd;
+            e.Typing = false;
+            e.Shown = true;
+        }
+
+        _running = false;
+    }
+
+    private void JumpToViewLine(int line)
+    {
+        _sourceTab = null;
+        _flashLine = line;
+        if (_lineFragment.TryGetValue(line, out var f)) _selectedKey = f.Key;
+        _scrollCode = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_scrollCode)
+        {
+            _scrollCode = false;
+            var line = _sourceTab is not null ? _sourceRange?.Start : _flashLine;
+            await JS.InvokeVoidAsync("Legba.scrollToLine", _codeEl, line ?? 0);
+        }
+
+        if (_scrollTerm)
+        {
+            _scrollTerm = false;
+            await JS.InvokeVoidAsync("Legba.scrollToEnd", _termEl);
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    // ── Helpers for the markup ──
+
+    private static string ShortName(string symbolId)
+    {
+        var map = symbolId.IndexOf("/map[", StringComparison.Ordinal);
+        if (map >= 0) return "lambda for " + symbolId[(map + 5)..].TrimEnd(']');
+        var s = symbolId.Length > 2 && symbolId[1] == ':' ? symbolId[2..] : symbolId;
+        var paren = s.IndexOf('(');
+        if (paren >= 0) s = s[..paren];
+        var tick = s.IndexOf("``", StringComparison.Ordinal);
+        if (tick >= 0) s = s[..tick];
+        var parts = s.Split('.');
+        return parts.Length >= 2 ? $"{parts[^2]}.{parts[^1]}" : s;
+    }
+
+    private static string ExitNote(int exit) => exit switch
+    {
+        0 => "",
+        1 => " · the dotnet command failed",
+        2 => " · apply rejected, nothing written",
+        _ => "",
+    };
+
+    private static string ModeLabel(string mode) => mode switch
+    {
+        "edit" => "edit",
+        "readonly" => "read-only",
+        "sig" => "signature",
+        "new" => "new",
+        _ => mode,
+    };
+}
+
+@code {
+    // ── Markup pieces ──
+
+    private RenderFragment ViewCode => __builder =>
+    {
+        <div class="lg-lines">
+            @for (var i = 0; i < _lines.Length; i++)
+            {
+                var n = i + 1;
+                _lineFragment.TryGetValue(n, out var frag);
+                var isMarker = frag is not null && frag.MarkerLine == n;
+                var cls = "lg-line";
+                if (frag is not null)
+                {
+                    cls += $" lg-f lg-f-{frag.Mode}";
+                    if (frag.Key == _selectedKey) cls += " lg-f-selected";
+                    if (n == frag.StartLine) cls += " lg-f-first";
+                    if (n == frag.EndLine) cls += " lg-f-last";
+                }
+
+                if (_changed.Contains(n)) cls += " lg-changed";
+                if (_flashLine == n) cls += " lg-flash";
+                <div class="@cls" data-line="@n" @onclick="() => { if (frag is not null) SelectFragment(frag.Key); }">
+                    <span class="lg-ln">@n</span>
+                    <span class="lg-src">
+                        @if (isMarker)
+                        {
+                            var line = _lines[i];
+                            var trimmed = line.TrimStart();
+                            var rest = trimmed["// @legba ".Length..];
+                            var head = frag!.Key is "new" or "delete" ? frag.Key : $"{frag.Key} {frag.Mode}";
+                            var tail = rest.Length > head.Length ? rest[head.Length..] : "";
+                            @(line[..(line.Length - trimmed.Length)])<span class="lg-mk">// @@legba </span><span class="lg-mk-head lg-mk-@frag.Mode">@head</span><span class="lg-mk-rest">@tail</span>
+                        }
+                        else
+                        {
+                            @foreach (var tk in _highlighted[i])
+                            {
+                                if (tk.Css.Length == 0)
+                                {
+                                    @tk.Text
+                                }
+                                else
+                                {
+                                    <span class="@tk.Css">@tk.Text</span>
+                                }
+                            }
+                        }
+                    </span>
+                </div>
+            }
+        </div>
+    };
+
+    private RenderFragment SourceCode => __builder =>
+    {
+        var text = _data!.Files.TryGetValue(_sourceTab!, out var t) ? t : "";
+        var lines = text.TrimEnd('\n').Split('\n');
+        <div class="lg-lines lg-lines-source">
+            <div class="lg-source-banner">
+                <code>@_sourceTab</code>
+                @if (_sourceRange is { } r)
+                {
+                    <span>lines @r.Start–@r.End are the fragment</span>
+                }
+                <button type="button" class="lg-link" @onclick="() => _sourceTab = null">back to the view</button>
+            </div>
+            @for (var i = 0; i < lines.Length; i++)
+            {
+                var n = i + 1;
+                var inRange = _sourceRange is { } range && n >= range.Start && n <= range.End;
+                <div class="lg-line @(inRange ? "lg-src-range" : "")" data-line="@n">
+                    <span class="lg-ln">@n</span>
+                    <span class="lg-src">
+                        @foreach (var tk in CSharpHighlighter.Line(lines[i]))
+                        {
+                            if (tk.Css.Length == 0)
+                            {
+                                @tk.Text
+                            }
+                            else
+                            {
+                                <span class="@tk.Css">@tk.Text</span>
+                            }
+                        }
+                    </span>
+                </div>
+            }
+        </div>
+    };
+
+    private static readonly System.Text.RegularExpressions.Regex DiagRegex = new(@"(\.legba/views/[^\s(]+\.cs)\((\d+),(\d+)\)");
+
+    private RenderFragment TermLine(string line) => __builder =>
+    {
+        var cls = line.Contains(": error ") || line.StartsWith("legba: apply rejected") ? "err"
+            : line.Contains(": warning") ? "warn"
+            : line.StartsWith("+++") || line.StartsWith("---") ? "file"
+            : line.StartsWith('+') ? "add"
+            : line.StartsWith('-') ? "del"
+            : line.StartsWith("@@") ? "hunk"
+            : line.Contains(": succeeded") ? "ok"
+            : line.StartsWith("conflict ") || line.StartsWith("  view version") || line.StartsWith("  src version") ? "warn"
+            : "";
+        if (cls.Length == 0 && line.Contains("  ")) cls = "tab";
+        var m = DiagRegex.Match(line);
+        <div class="lg-term-line @cls">
+            @if (m.Success && m.Groups[1].Value == _view.Path)
+            {
+                var viewLine = int.Parse(m.Groups[2].Value);
+                @(line[..m.Index])<button type="button" class="lg-term-link" title="Show line @viewLine in the view" @onclick="() => JumpToViewLine(viewLine)">@m.Value</button>@(line[(m.Index + m.Length)..])
+            }
+            else
+            {
+                @(line.Length == 0 ? " " : line)
+            }
+        </div>
+    };
+
+    private RenderFragment Inspector => __builder =>
+    {
+        @if (_scenario is not null)
+        {
+            var info = Scenarios.Get(_scenario.Id);
+            var lastExit = _scenario.Runs.Where(r => r.Cmd.Contains("build") || r.Cmd.Contains("apply")).Select(r => r.Exit).LastOrDefault();
+            <section class="lg-card lg-card-scenario">
+                <h2>@info.Title</h2>
+                <p>@Ticks(info.What)</p>
+                @if (_scenario.HumanEdit is { } human)
+                {
+                    <div class="lg-diff-title">Meanwhile, a human edits <code>@human.File</code></div>
+                    <pre class="lg-diff"><span class="del">@("-" + human.Old + "\n")</span><span class="add">@("+" + human.New)</span></pre>
+                }
+                @if (!_ran)
+                {
+                    <p class="lg-card-hint">The edited lines are marked in the view. @(_running ? "Running…" : "Run it from the terminal.")</p>
+                    <button type="button" class="lg-run-big" @onclick="RunScenario" disabled="@_running">&#x25B6; @RunLabel</button>
+                }
+                else if (lastExit == 2)
+                {
+                    <div class="lg-result fail">Rejected. <code>src/</code> is unchanged: the apply is all or nothing.</div>
+                }
+                else
+                {
+                    <div class="lg-result @(lastExit == 0 ? "ok" : "warn")">
+                        @(lastExit == 0 ? "Applied and built." : "Applied; the build failed and the error points at the view.")
+                    </div>
+                    <div class="lg-diff-title">What changed in <code>src/</code></div>
+                    <pre class="lg-diff">@foreach (var l in _scenario.SrcDiff.Split('\n').Where(l => !l.StartsWith("diff --git") && !l.StartsWith("index ") && !l.StartsWith("old mode") && !l.StartsWith("new mode"))){<span class="@(l.StartsWith("+++") || l.StartsWith("---") ? "file" : l.StartsWith('+') ? "add" : l.StartsWith('-') ? "del" : l.StartsWith("@@") ? "hunk" : "")">@(l + "\n")</span>}</pre>
+                }
+            </section>
+        }
+
+        <section class="lg-card">
+            <h2>Try an edit</h2>
+            <p class="lg-card-sub">Each one edits the <code>POST /orders</code> view. What the terminal prints is what legba printed for that edit.</p>
+            <div class="lg-group-label">Edits that land in src/</div>
+            <div class="lg-scenarios">
+                @foreach (var s in Scenarios.All.Where(s => s.Applies))
+                {
+                    @ScenarioButton(s)
+                }
+            </div>
+            <div class="lg-group-label">Edits legba refuses (exit code 2)</div>
+            <div class="lg-scenarios">
+                @foreach (var s in Scenarios.All.Where(s => !s.Applies))
+                {
+                    @ScenarioButton(s)
+                }
+            </div>
+        </section>
+
+        <section class="lg-card">
+            <h2>@(_view.Kind == "endpoint" ? "This view" : "This symbol view")</h2>
+            <div class="lg-tokens">
+                <div class="lg-tokens-row"><span>@_view.Title</span><strong>@Tokens(_view).ToString("N0") tokens</strong></div>
+                <div class="lg-bar"><span style="width:@(Math.Min(100, Tokens(_view) * 100.0 / Math.Max(1, _solutionTokens)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></span></div>
+                <div class="lg-tokens-row lg-muted"><span>Whole solution, @_data!.Files.Count(f => f.Key.EndsWith(".cs")) files</span><span>@_solutionTokens.ToString("N0") tokens</span></div>
+                <div class="lg-tokens-row lg-muted"><span>Files with fragments here</span><span>@_usedFiles.Count</span></div>
+            </div>
+            <div class="lg-legend">
+                <span class="lg-chip lg-mk-edit">edit</span>
+                <span class="lg-chip lg-mk-readonly">readonly</span>
+                <span class="lg-chip lg-mk-sig">sig</span>
+                <span class="lg-chip lg-mk-new">new</span>
+            </div>
+            <ul class="lg-frags">
+                @foreach (var f in _fragments)
+                {
+                    var man = f.Key.StartsWith('f') ? Manifest(f.Key) : null;
+                    var selected = f.Key == _selectedKey;
+                    <li>
+                        <button type="button" class="lg-frag @(selected ? "selected" : "")" aria-expanded="@selected" @onclick="() => ToggleFromList(f)">
+                            <span class="lg-frag-key">@f.Key</span>
+                            <span class="lg-chip lg-mk-@f.Mode">@f.Mode</span>
+                            <span class="lg-frag-name">@(man is not null ? ShortName(man.SymbolId) : f.Key == "new" ? (f.EndLine > f.StartLine ? "new code" : "new-code zone (empty)") : "")</span>
+                        </button>
+                        @if (selected && man is not null)
+                        {
+                            <dl class="lg-man">
+                                <dt>Mode</dt><dd>@ModeLabel(man.Mode)@(man.UsedBy is { } u ? $", used by {u}" : "")</dd>
+                                <dt>Source</dt>
+                                <dd><button type="button" class="lg-link" @onclick="() => OpenSource(man.File, (man.SourceStartLine, man.SourceEndLine))">@man.File:@man.SourceStartLine–@man.SourceEndLine</button></dd>
+                                <dt>Level</dt><dd><code>@man.Level</code></dd>
+                                <dt>Depth</dt><dd>@man.Depth @(man.Depth == 0 ? "(the entry point or its own types)" : man.Depth == 1 ? "(called directly)" : "(called by what it calls)")</dd>
+                                @if (man.Via is not null)
+                                {
+                                    <dt>Resolved</dt><dd><code>@man.Via</code></dd>
+                                }
+                                <dt>Symbol</dt><dd class="lg-man-id">@man.SymbolId</dd>
+                                <dt>Hash</dt><dd><code>@man.Hash…</code> <span class="lg-muted">for the three-way check</span></dd>
+                            </dl>
+                        }
+                    </li>
+                }
+            </ul>
+            @{ var footer = _lines.FirstOrDefault(l => l.StartsWith("// also reachable:")); }
+            @if (footer is not null)
+            {
+                <p class="lg-footer-note">Beyond the signature depth, named in the view's footer: @(footer["// also reachable: ".Length..])</p>
+            }
+        </section>
+    };
+
+    /// <summary>Text with `backticks` rendered as code.</summary>
+    private static RenderFragment Ticks(string text) => __builder =>
+    {
+        var parts = text.Split('`');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (i % 2 == 1)
+            {
+                <code>@parts[i]</code>
+            }
+            else
+            {
+                @parts[i]
+            }
+        }
+    };
+
+    private RenderFragment ScenarioButton(Scenario s) => __builder =>
+    {
+        var active = _scenario?.Id == s.Id;
+        <button type="button" class="lg-scenario @(active ? "active" : "") @(s.Applies ? "lands" : "refused")" @onclick="() => LoadScenario(s.Id)" aria-pressed="@active">
+            <span class="lg-scenario-title">@s.Title</span>
+            <span class="lg-scenario-sum">@Ticks(s.Summary)</span>
+        </button>
+    };
+}

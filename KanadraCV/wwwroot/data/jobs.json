@@ -1,0 +1,122 @@
+[
+  {
+    "id": "job1",
+    "title": "Senior Software Developer / Sub-Team Lead",
+    "company": "Longbridge Financial LLC",
+    "timeSpans": [
+      { "start": "2025-09-01", "end": null }
+    ],
+    "description": "Lead a sub-team building and modernizing full-stack .NET applications on Azure, owning planning and feature delivery for internal tools that power customer notification workflows, with structured deployment practices and a CI/CD pipeline supporting multiple daily releases.",
+    "responsibilities": [
+      "Lead a sub-team within an 8-person development group, owning planning, coordination, and feature delivery for internal tools powering customer notification workflows",
+      "Develop and maintain full-stack C#/.NET applications on .NET 8 and .NET 10 with SQL Server backends and Azure-hosted infrastructure",
+      "Streamline CI/CD pipelines with Azure DevOps to enable instant deployments, supporting 2–3 deploys per day to the demo environment",
+      "Reduce production downtime by establishing structured deployment windows so releases occur during low-impact timeframes",
+      "Propose features and lead stakeholder demos that directly influence product direction, resulting in new features being prioritized and developed",
+      "Coordinate cross-team and cross-department efforts to redistribute workload, enabling the pod to focus on higher-impact deliverables"
+    ],
+    "achievements": [
+      "Led a project that users fully adopted into their daily workflow, improving throughput and reducing error rate.",
+      "Integrated with other projects and teams, delivering features that unblock adjacent workflows.",
+      "Set coding and deployment standards that keep long-term projects clean and maintainable."
+    ]
+  },
+  {
+    "id": "job2",
+    "title": "Senior Software Developer",
+    "company": "SchoolDay Inc. (EdTech)",
+    "timeSpans": [
+      { "start": "2022-08-01", "end": "2025-02-12" }
+    ],
+    "description": "Designed and led development on full-stack .NET applications hosted on AWS, modernizing legacy systems and shaping core company projects. Managed unit testing processes, mentoring a QA professional in test automation.",
+    "responsibilities": [
+      "Led architectural decisions for three major projects, setting the foundation for scalability and maintainability.",
+      "Migrated and modernized legacy .NET applications, selectively keeping critical components while phasing out outdated structures.",
+      "Managed cloud infrastructure on AWS, optimizing system performance through EC2 scaling, load balancing, and message queuing with SQS.",
+      "Oversaw unit testing strategy, guiding a QA professional in writing automated tests alongside manual testing.",
+      "Provided mentorship, balancing personal workload while supporting a junior developer’s technical and professional growth."
+    ],
+    "achievements": [
+      "Architected a product that became the company's flagship, generating $1.2M in revenue in its first year.",
+      "Successfully modernized and streamlined a key project, ensuring its continued viability while reducing technical debt.",
+      "Established best practices for new project structures, improving long-term maintainability and development efficiency."
+    ]
+  },
+  {
+    "id": "job3",
+    "title": "Software Developer (Contract)",
+    "company": "Advanced Micro Devices (AMD) (Microchip Manufacturing)",
+    "timeSpans": [
+      { "start": "2023-07-01", "end": "2024-01-31" }
+    ],
+    "description": "Maintained and optimized an internal benchmarking tool for large-scale GPU and CPU performance testing, ensuring minimal software overhead on benchmark results.",
+    "responsibilities": [
+      "Maintained and improved a critical benchmarking tool used for large-scale hardware performance testing.",
+      "Worked primarily with .NET, tuning data collection and processing for high efficiency.",
+      "Became self-sufficient quickly, independently handling assigned tasks from the start."
+    ],
+    "achievements": [
+      "Delivered assigned work within a structured corporate environment.",
+      "Ramped up fast on internal tools and development workflows, contributing effectively despite a short tenure."
+    ]
+  },
+  {
+    "id": "job4",
+    "title": "Jr., Sr., & Principal Software Developer",
+    "company": "Materiales del Norte (Department Store)",
+    "timeSpans": [
+      { "start": "2014-07-01", "end": "2016-11-30" },
+      { "start": "2017-08-01", "end": "2019-12-31" },
+      { "start": "2022-02-01", "end": "2022-08-01" }
+    ],
+    "description": "Developed and maintained a wide range of software solutions, including PoS systems, ERP integrations, API development, and inventory management tools, while transitioning from junior to principal developer across three employment periods.",
+    "responsibilities": [
+      "Designed and implemented full-stack solutions across PoS systems, APIs, handheld computers, and web applications.",
+      "Integrated the ERP with the online sales portal for real-time stock updates, eliminating the need for outdated daily database syncs.",
+      "Developed an inventory management system for mobile PCs running Android, streamlining warehouse operations.",
+      "Automated price sticker generation, triggering updates when ERP prices changed, improving efficiency."
+    ],
+    "achievements": [
+      "Rose from junior to senior to principal developer, taking over after my mentor left.",
+      "Every system built during my mid/senior/principal tenure is still in use today.",
+      "Led critical ERP integrations that significantly improved business operations and efficiency."
+    ]
+  },
+  {
+    "id": "job5",
+    "title": "Software Developer",
+    "company": "UCACSA S.A. de C.V. (Credit Union)",
+    "timeSpans": [
+      { "start": "2020-01-01", "end": "2022-01-31" }
+    ],
+    "description": "Maintained and expanded a large monolithic internal tool for a credit union, working in a team-based environment for the first time. Contributed to planning and development while learning team-based workflows.",
+    "responsibilities": [
+      "Maintained and optimized a large monolithic system built primarily in .NET, with occasional work on a Django-based secondary project.",
+      "Designed and implemented a major feature handling large credit lines provided by external banks.",
+      "Rewrote the ORP (Online Request Processing) system to function better under slower connections, improving performance for remote work during COVID."
+    ],
+    "achievements": [
+      "Adapted to a structured team environment, overcoming an initial lack of experience with team-based tools and workflows.",
+      "Developed a key feature that enhanced credit line management for the company.",
+      "Improved system performance for remote work, keeping it operational under network constraints."
+    ]
+  },
+  {
+    "id": "job6",
+    "title": "University & Freelance Consultant",
+    "company": "Lake Michigan College & Self-Employed",
+    "timeSpans": [
+      { "start": "2016-08-15", "end": "2017-06-30" }
+    ],
+    "description": "Completed short-term freelance projects, primarily web development and data-related tasks, while studying at Lake Michigan College. Gained hands-on experience with client communication and spec gathering.",
+    "responsibilities": [
+      "Developed email signatures, static websites for restaurants, and handled data entry tasks.",
+      "Worked with HTML, CSS, JavaScript, PHP, SQL, and Excel-based automation.",
+      "Managed client communication and requirement gathering independently."
+    ],
+    "achievements": [
+      "Refined the ability to gather and define project specifications, sharpening client communication.",
+      "Delivered multiple small-scale projects to satisfied clients."
+    ]
+  }
+]

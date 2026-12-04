@@ -1,0 +1,1223 @@
+/* ============================================================================
+   MediScribe demo (/demos/mediscribe)
+   ----------------------------------------------------------------------------
+     1) page and stage: the portfolio-styled frame around the demo
+     2) the browser window and the original page (AdminKit / Bootstrap 5 look)
+     3) below the window: the doctor's lines, toggles, explanation
+     4) panels: token budget, request log, last request, session
+     5) the 2023 context section
+   Every class carries the ms- prefix, so nothing here can collide with the site.
+   ========================================================================== */
+
+/* ── 1) Page and stage ── */
+
+.ms-page {
+    position: relative;
+    z-index: 2;
+    height: 100vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 1.25rem 1.25rem 3rem;
+    color: rgba(210, 200, 240, 0.9);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(180, 120, 255, 0.3) transparent;
+}
+
+    .ms-page *,
+    .ms-page *::before,
+    .ms-page *::after {
+        box-sizing: border-box;
+    }
+
+/* On wide screens the stage fills the viewport like the other demos; the 2023 story scrolls in below it. */
+.ms-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    height: calc(100vh - 2.5rem);
+    min-height: 680px;
+    max-width: 1440px;
+    margin: 0 auto;
+}
+
+.ms-stage-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    color: rgba(225, 215, 250, 0.95);
+}
+
+.ms-stage-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ms-stage-title {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #fff;
+}
+
+.ms-stage-subtitle {
+    margin-left: 0.35rem;
+    font-weight: 500;
+    color: rgba(215, 200, 245, 0.9);
+}
+
+    .ms-stage-subtitle::before {
+        content: "\00b7";
+        margin-right: 0.5rem;
+        color: rgba(180, 120, 255, 0.8);
+    }
+
+.ms-stage-note {
+    font-size: 0.82rem;
+    color: rgba(205, 192, 240, 0.85);
+}
+
+.ms-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: rgba(235, 222, 255, 1);
+    text-decoration: none;
+    background: rgba(180, 120, 255, 0.1);
+    border: 1px solid rgba(180, 120, 255, 0.45);
+    border-radius: 2rem;
+    padding: 0.45rem 1rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+    .ms-pill:hover,
+    .ms-pill:focus-visible {
+        border-color: rgba(200, 150, 255, 0.85);
+        background: rgba(180, 120, 255, 0.22);
+        color: #fff;
+    }
+
+.ms-lede code,
+.ms-era code,
+.ms-tab-note code {
+    font: 0.85em Consolas, "Courier New", monospace;
+    color: rgba(235, 220, 255, 1);
+    background: rgba(180, 120, 255, 0.1);
+    border-radius: 0.25rem;
+    padding: 0.05rem 0.3rem;
+}
+
+/* "How to try it": numbered steps on a panel, as in the MDN Etiquetas demo. */
+.ms-stage-tips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem 1.75rem;
+    padding: 0.7rem 1rem;
+    font-size: 0.9rem;
+    color: rgba(238, 230, 255, 0.96);
+    background: rgba(28, 10, 36, 0.72);
+    border: 1px solid rgba(180, 120, 255, 0.22);
+    border-radius: 0.75rem;
+}
+
+.ms-step {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.6rem;
+}
+
+.ms-step-num {
+    display: grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    flex-shrink: 0;
+    border-radius: 50%;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #1a0a1e;
+    background: #c9a7ff;
+}
+
+.ms-step-text {
+    font-weight: 500;
+}
+
+.ms-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.ms-chip {
+    font: 600 0.85rem/1 "Inter", system-ui, sans-serif;
+    color: #fff;
+    background: rgba(180, 120, 255, 0.2);
+    border: 1px solid rgba(190, 140, 255, 0.55);
+    border-radius: 0.45rem;
+    padding: 0.42rem 0.7rem;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+    .ms-chip:hover:not(:disabled),
+    .ms-chip:focus-visible {
+        background: rgba(180, 120, 255, 0.38);
+        border-color: rgba(215, 180, 255, 0.95);
+    }
+
+    .ms-chip.active {
+        color: #1a0a1e;
+        background: #c9a7ff;
+        border-color: #e2ccff;
+    }
+
+    .ms-chip:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+
+.ms-workbench {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    gap: 1rem;
+}
+
+.ms-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* ── 2) Browser window and the original page ── */
+
+.ms-browser {
+    container-type: inline-size;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-radius: 0.6rem;
+    overflow: hidden;
+    background: #dee1e6;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+}
+
+.ms-chrome {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.7rem;
+    background: #dee1e6;
+}
+
+.ms-dots {
+    display: flex;
+    gap: 0.35rem;
+}
+
+    .ms-dots span {
+        width: 0.7rem;
+        height: 0.7rem;
+        border-radius: 50%;
+        background: #ff5f57;
+    }
+
+        .ms-dots span:nth-child(2) { background: #febc2e; }
+        .ms-dots span:nth-child(3) { background: #28c840; }
+
+.ms-reload {
+    font: 1.05rem/1 system-ui, sans-serif;
+    color: #45474a;
+    background: transparent;
+    border: none;
+    border-radius: 50%;
+    width: 1.75rem;
+    height: 1.75rem;
+    cursor: pointer;
+}
+
+    .ms-reload:hover,
+    .ms-reload:focus-visible {
+        background: rgba(0, 0, 0, 0.08);
+    }
+
+.ms-url {
+    flex: 1;
+    min-width: 0;
+    padding: 0.3rem 0.8rem;
+    border-radius: 1rem;
+    background: #fff;
+    color: #3c4043;
+    font: 0.78rem system-ui, sans-serif;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ms-viewport {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: #f5f7fb;
+    font: 400 0.875rem/1.5 "Inter", "Helvetica Neue", Arial, sans-serif;
+    color: #495057;
+}
+
+.ms-wrapper {
+    display: flex;
+    height: 100%;
+}
+
+/* Sidebar (AdminKit: #222e3c, brand + "Tools" header + one link). */
+.ms-sidebar {
+    flex: 0 0 180px;
+    display: flex;
+    flex-direction: column;
+    background: #222e3c;
+    transition: margin-left 0.25s ease;
+}
+
+.ms-wrapper.ms-toggled .ms-sidebar {
+    margin-left: -180px;
+}
+
+.ms-sidebar-brand {
+    padding: 1.15rem 1.5rem;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #f8f9fa;
+}
+
+.ms-sidebar-header {
+    padding: 1.5rem 1.5rem 0.375rem;
+    font-size: 0.75rem;
+    color: #ced4da;
+}
+
+.ms-sidebar-link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 1.5rem;
+    color: rgba(233, 236, 239, 0.5);
+    border-left: 3px solid transparent;
+}
+
+    .ms-sidebar-link svg,
+    .ms-send svg {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+.ms-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.ms-navbar {
+    flex: none;
+    padding: 0.875rem 1.375rem;
+    background: #fff;
+    box-shadow: 0 0 2rem 0 rgba(33, 37, 41, 0.1);
+}
+
+.ms-hamburger {
+    display: block;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    position: relative;
+}
+
+    .ms-hamburger span,
+    .ms-hamburger span::before,
+    .ms-hamburger span::after {
+        position: absolute;
+        left: 2px;
+        width: 22px;
+        height: 3px;
+        border-radius: 1px;
+        background: #495057;
+        content: "";
+    }
+
+    .ms-hamburger span { top: 11px; }
+    .ms-hamburger span::before { left: 0; top: -7px; }
+    .ms-hamburger span::after { left: 0; top: 7px; width: 15px; }
+
+.ms-content {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 1.5rem 1.5rem 0.5rem;
+    width: 100%;
+    max-width: 800px;
+}
+
+/* "row rounded-lg overflow-hidden shadow": rounded-lg was Bootstrap 4, so no rounding in 5. */
+.ms-chat-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    margin-bottom: 1.5rem;
+    background: #fff;
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+
+.ms-chat-box {
+    flex: 1;
+    overflow-y: auto;
+    padding: 2rem 1.5rem;
+    background: #fff;
+    scrollbar-width: thin;
+}
+
+.ms-msg {
+    margin-bottom: 1rem;
+}
+
+.ms-bubble {
+    display: inline-block;
+    max-width: 100%;
+    margin-bottom: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-radius: 0.2rem;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+    .ms-bubble p {
+        margin: 0;
+        /* As the original rendered it: Razor-encoded text in a <p>, newlines collapsed. */
+        white-space: normal;
+    }
+
+.ms-pre .ms-bubble p {
+    white-space: pre-wrap;
+}
+
+.ms-bubble-bot {
+    background: #3b7ddd;
+    color: #fff;
+}
+
+.ms-bubble-user {
+    background: #f8f9fa;
+    color: #6c757d;
+}
+
+/* An empty reply still had padding: a small blue pill with nothing in it. */
+.ms-bubble-empty {
+    min-width: 2.5rem;
+    min-height: 2.3rem;
+}
+
+.ms-time {
+    margin: 0;
+    font-size: 80%;
+    color: #6c757d;
+}
+
+.ms-msg-lost .ms-bubble {
+    outline: 2px dashed #e5a50a;
+    outline-offset: 2px;
+}
+
+.ms-lost-tag {
+    display: inline-block;
+    margin-top: 0.2rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 0.2rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #7a5200;
+    background: #fff3cd;
+}
+
+mark.ms-invented {
+    color: #3d0a00;
+    background: #ffd166;
+    border-radius: 0.15rem;
+    padding: 0 0.1rem;
+}
+
+.ms-bubble-user mark.ms-invented {
+    background: #ffe08a;
+}
+
+.ms-typing {
+    display: flex;
+    flex: none;
+    background: #f8f9fa;
+}
+
+.ms-input {
+    flex: 1;
+    min-width: 0;
+    height: 50px;
+    padding: 0 0.85rem;
+    border: none;
+    border-radius: 0;
+    background: #f8f9fa;
+    font: inherit;
+    color: #495057;
+}
+
+    .ms-input:focus {
+        outline: none;
+        box-shadow: 0 0 0 0.2rem rgba(59, 125, 221, 0.25);
+        position: relative;
+    }
+
+.ms-send {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 100px;
+    height: 50px;
+    border: 1px solid #3b7ddd;
+    border-radius: 0.2rem;
+    background: #3b7ddd;
+    color: #fff;
+    cursor: pointer;
+}
+
+    .ms-send:hover,
+    .ms-send:focus-visible {
+        background: #326abc;
+    }
+
+    .ms-send svg {
+        width: 16px;
+        height: 16px;
+    }
+
+.ms-stray {
+    flex: none;
+    padding: 0.35rem 0 0;
+    color: #495057;
+    cursor: help;
+}
+
+.ms-footer {
+    flex: none;
+    display: flex;
+    justify-content: flex-end;
+    gap: 1rem;
+    width: 50%;
+    padding: 0.85rem 0.875rem;
+    background: #fff;
+    font-size: 0.8rem;
+    color: #6c757d;
+}
+
+    .ms-footer span {
+        text-decoration: none;
+    }
+
+/* ── 3) The doctor's lines panel ── */
+
+.ms-lines-panel {
+    flex: 0 1 auto;
+    max-height: 52%;
+    display: flex;
+    flex-direction: column;
+}
+
+.ms-lines {
+    flex: 0 1 auto;
+    min-height: 7.5rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+    padding: 0.7rem 0.9rem;
+    scrollbar-width: thin;
+}
+
+.ms-lines-hint {
+    margin: 0 0 0.15rem;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: rgba(255, 215, 150, 0.95);
+}
+
+.ms-line {
+    max-width: 100%;
+    font: 400 0.84rem/1.4 "Inter", system-ui, sans-serif;
+    text-align: left;
+    color: #2b313b;
+    background: #f1f3f6;
+    border: 1px solid #d7dbe0;
+    border-radius: 0.9rem 0.9rem 0.9rem 0.2rem;
+    padding: 0.4rem 0.75rem;
+    cursor: pointer;
+    transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+    .ms-line:hover:not(:disabled),
+    .ms-line:focus-visible {
+        background: #fff;
+        border-color: #3b7ddd;
+    }
+
+    .ms-line.used {
+        opacity: 0.35;
+        cursor: default;
+    }
+
+.ms-burst {
+    margin-top: 0.15rem;
+}
+
+.ms-lines-tip {
+    margin: 0.2rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: rgba(205, 192, 240, 0.8);
+}
+
+.ms-toggles {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.6rem 0.9rem;
+    font-size: 0.84rem;
+    color: rgba(230, 220, 250, 0.95);
+    border-top: 1px solid rgba(180, 120, 255, 0.12);
+}
+
+    .ms-toggles label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        cursor: pointer;
+    }
+
+    .ms-toggles input {
+        accent-color: #b478ff;
+    }
+
+    .ms-toggles label span {
+        color: rgba(195, 180, 230, 0.8);
+    }
+
+.ms-explain {
+    flex: none;
+    max-height: 7rem;
+    overflow-y: auto;
+    margin: 0 0.9rem 0.7rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: 0.6rem;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    border: 1px solid;
+}
+
+.ms-explain-ok {
+    color: rgba(200, 245, 215, 0.95);
+    background: rgba(46, 160, 67, 0.12);
+    border-color: rgba(46, 160, 67, 0.35);
+}
+
+.ms-explain-warn {
+    color: rgba(255, 225, 170, 0.95);
+    background: rgba(230, 160, 40, 0.12);
+    border-color: rgba(230, 160, 40, 0.4);
+}
+
+.ms-explain-bad {
+    color: rgba(255, 205, 200, 0.95);
+    background: rgba(248, 81, 73, 0.12);
+    border-color: rgba(248, 81, 73, 0.4);
+}
+
+/* ── 4) Panels ── */
+
+.ms-panel {
+    background: rgba(28, 10, 36, 0.72);
+    border: 1px solid rgba(180, 120, 255, 0.15);
+    border-radius: 0.9rem;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    overflow: hidden;
+    min-width: 0;
+}
+
+.ms-panel-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.75rem;
+    padding: 0.7rem 0.9rem;
+    border-bottom: 1px solid rgba(180, 120, 255, 0.12);
+}
+
+    .ms-panel-head h2 {
+        margin: 0;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: rgba(240, 230, 255, 1);
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+.ms-panel-sub {
+    font-size: 0.78rem;
+    color: rgba(205, 192, 240, 0.85);
+}
+
+.ms-scenes-panel {
+    flex: 1 1 0;
+    min-height: 280px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+    .ms-scenes-panel > .ms-console,
+    .ms-scenes-panel > .ms-code,
+    .ms-scenes-panel > .ms-session:not(.ms-session-lost) {
+        flex: 1 1 0;
+        height: auto;
+        min-height: 8rem;
+    }
+
+.ms-budget {
+    flex: none;
+    padding: 0.7rem 0.9rem 0.75rem;
+    border-bottom: 1px solid rgba(180, 120, 255, 0.12);
+}
+
+.ms-budget-top {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.6rem;
+    margin-bottom: 0.45rem;
+}
+
+.ms-budget-title {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: rgba(240, 230, 255, 1);
+}
+
+.ms-budget-bar {
+    position: relative;
+    height: 1.6rem;
+    border-radius: 0.35rem;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(180, 120, 255, 0.2);
+}
+
+.ms-budget-reserved {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: repeating-linear-gradient(135deg, rgba(180, 120, 255, 0.16) 0 6px, rgba(180, 120, 255, 0.05) 6px 12px);
+    font: 600 0.72rem/1 Consolas, "Courier New", monospace;
+    color: rgba(225, 205, 255, 0.85);
+    white-space: nowrap;
+}
+
+.ms-budget-used {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background: linear-gradient(90deg, #6a8dff, #8ec7ff);
+    transition: width 0.4s ease;
+}
+
+    .ms-budget-used.over {
+        background: linear-gradient(90deg, #ff8f8f, #ff5f57);
+    }
+
+.ms-budget-line {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 2px;
+    margin-left: -1px;
+    background: #fff;
+    opacity: 0.8;
+}
+
+.ms-budget-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-top: 0.5rem;
+    font-size: 0.8rem;
+}
+
+    .ms-budget-legend i {
+        display: inline-block;
+        width: 0.7rem;
+        height: 0.7rem;
+        margin-right: 0.4rem;
+        border-radius: 0.15rem;
+        vertical-align: -0.05rem;
+    }
+
+    .ms-budget-legend b {
+        color: rgba(240, 230, 255, 1);
+        font-weight: 600;
+    }
+
+.ms-key-used { background: #8ec7ff; }
+.ms-key-used.over { background: #ff5f57; }
+.ms-key-reserved { background: repeating-linear-gradient(135deg, rgba(180, 120, 255, 0.5) 0 3px, rgba(180, 120, 255, 0.15) 3px 6px); }
+
+.ms-budget-note {
+    margin: 0.6rem 0 0;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: rgba(200, 185, 235, 0.8);
+}
+
+    .ms-budget-note b {
+        color: #ff8f8f;
+    }
+
+.ms-tabs {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.ms-tabs-bar {
+    flex: none;
+    padding: 0.5rem 0.9rem;
+    border-bottom: 1px solid rgba(180, 120, 255, 0.12);
+}
+
+.ms-tab {
+    font: 500 0.8rem/1 "Inter", system-ui, sans-serif;
+    color: rgba(215, 202, 245, 0.9);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 0.35rem;
+    padding: 0.35rem 0.6rem;
+    cursor: pointer;
+}
+
+    .ms-tab:hover,
+    .ms-tab:focus-visible {
+        color: #fff;
+        border-color: rgba(180, 120, 255, 0.35);
+    }
+
+    .ms-tab.active {
+        color: #fff;
+        background: rgba(180, 120, 255, 0.25);
+        border-color: rgba(180, 120, 255, 0.45);
+    }
+
+.ms-console,
+.ms-code,
+.ms-session {
+    height: 380px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0.6rem 0.9rem;
+    background: rgba(0, 0, 0, 0.35);
+    font: 12px/1.5 Consolas, "Cascadia Mono", "Courier New", monospace;
+    scrollbar-width: thin;
+}
+
+.ms-log {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding-left: 1.1em;
+    text-indent: -1.1em;
+}
+
+.ms-log-dim { color: rgba(180, 165, 210, 0.65); }
+.ms-log-head { color: #c9a7ff; font-weight: 600; margin-top: 0.45rem; }
+.ms-log-head::before { content: "▸ "; }
+.ms-log-req { color: #8ec7ff; }
+.ms-log-req::before { content: "→ "; }
+.ms-log-ok { color: #8be0a4; }
+.ms-log-ok::before { content: "← "; }
+.ms-log-err { color: #ff8f8f; }
+.ms-log-err::before { content: "← "; }
+.ms-log-note { color: rgba(200, 190, 225, 0.75); }
+.ms-log-note::before { content: "· "; }
+.ms-log-warn { color: #ffcf7a; }
+.ms-log-warn::before { content: "! "; }
+.ms-log-write { color: #e9d9ff; }
+.ms-log-write::before { content: "✎ "; }
+
+.ms-log-prompt {
+    margin: 0.4rem 0 0;
+    padding: 0.5rem 0.65rem;
+    border-left: 2px solid rgba(180, 120, 255, 0.4);
+    background: rgba(180, 120, 255, 0.06);
+    color: rgba(225, 215, 250, 0.9);
+    font: inherit;
+    white-space: pre-wrap;
+}
+
+.ms-tab-note {
+    flex: none;
+    margin: 0;
+    padding: 0.6rem 0.9rem;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: rgba(200, 185, 235, 0.85);
+}
+
+.ms-warn-note {
+    color: #ffcf7a;
+    border-top: 1px solid rgba(180, 120, 255, 0.12);
+}
+
+.ms-code {
+    color: rgba(225, 215, 250, 0.9);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ms-code-empty,
+.ms-session-empty {
+    color: rgba(180, 165, 210, 0.65);
+}
+
+mark.ms-phi {
+    color: #2a0505;
+    background: #ff9b8f;
+    border-radius: 0.15rem;
+}
+
+.ms-session {
+    list-style: none;
+    height: 300px;
+}
+
+    .ms-session li {
+        display: grid;
+        grid-template-columns: 6.5rem minmax(0, 1fr);
+        gap: 0.6rem;
+        padding: 0.3rem 0;
+        border-bottom: 1px solid rgba(180, 120, 255, 0.08);
+    }
+
+.ms-session-role {
+    font-weight: 600;
+    color: #c9a7ff;
+}
+
+.ms-session li.user .ms-session-role {
+    color: #8ec7ff;
+}
+
+.ms-session-text {
+    color: rgba(225, 215, 250, 0.88);
+    overflow-wrap: anywhere;
+}
+
+.ms-session-lost {
+    height: auto;
+    max-height: 160px;
+}
+
+    .ms-session-lost .ms-session-text {
+        color: #ffcf7a;
+        text-decoration: line-through;
+        text-decoration-color: rgba(255, 207, 122, 0.5);
+    }
+
+.ms-totals {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.1rem;
+    padding: 0.6rem 0.9rem;
+    font-size: 0.78rem;
+    color: rgba(200, 185, 235, 0.85);
+    border-top: 1px solid rgba(180, 120, 255, 0.12);
+}
+
+    .ms-totals b {
+        color: rgba(240, 230, 255, 1);
+        font-weight: 600;
+    }
+
+/* ── 5) The 2023 context ── */
+
+.ms-era {
+    max-width: 900px;
+    margin: 3rem auto 0;
+    font-size: 0.92rem;
+    line-height: 1.65;
+    color: rgba(210, 195, 235, 0.92);
+}
+
+    .ms-era h2 {
+        font-size: 1.6rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: rgba(240, 230, 255, 1);
+        margin: 0 0 0.6rem;
+    }
+
+    .ms-era h3 {
+        font-size: 0.8rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: rgba(180, 120, 255, 0.85);
+        margin: 1.8rem 0 0.5rem;
+    }
+
+    .ms-era .ms-lede {
+        font-size: 1rem;
+        color: rgba(230, 220, 250, 0.95);
+    }
+
+    .ms-era p {
+        margin: 0 0 0.85rem;
+    }
+
+    .ms-era em {
+        color: rgba(240, 225, 255, 1);
+    }
+
+.ms-timeline {
+    list-style: none;
+    margin: 1.4rem 0 0;
+    padding: 0 0 0 1.1rem;
+    border-left: 2px solid rgba(180, 120, 255, 0.25);
+}
+
+    .ms-timeline li {
+        position: relative;
+        display: grid;
+        grid-template-columns: 8.5rem minmax(0, 1fr);
+        gap: 0.2rem 1rem;
+        padding: 0.4rem 0;
+    }
+
+        .ms-timeline li::before {
+            content: "";
+            position: absolute;
+            left: calc(-1.1rem - 6px);
+            top: 0.85rem;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #1a0a1e;
+            border: 2px solid rgba(180, 120, 255, 0.55);
+        }
+
+.ms-when {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: rgba(200, 170, 255, 0.9);
+    padding-top: 0.12rem;
+}
+
+.ms-timeline-me {
+    margin: 0.2rem 0;
+    padding: 0.55rem 0.7rem !important;
+    border-radius: 0.5rem;
+    background: rgba(180, 120, 255, 0.12);
+    border: 1px solid rgba(180, 120, 255, 0.35);
+}
+
+    .ms-timeline-me::before {
+        background: #c9a7ff !important;
+        border-color: #c9a7ff !important;
+        top: 1rem !important;
+    }
+
+    .ms-timeline-me .ms-what {
+        color: #fff;
+    }
+
+.ms-compare-wrap {
+    margin-top: 1.8rem;
+    overflow-x: auto;
+}
+
+.ms-compare {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+    .ms-compare caption {
+        text-align: left;
+        font-size: 0.8rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: rgba(180, 120, 255, 0.85);
+        padding-bottom: 0.5rem;
+    }
+
+    .ms-compare th,
+    .ms-compare td {
+        text-align: left;
+        vertical-align: top;
+        padding: 0.6rem 0.75rem;
+        border-bottom: 1px solid rgba(180, 120, 255, 0.14);
+    }
+
+    .ms-compare thead th {
+        font-weight: 600;
+        color: rgba(240, 230, 255, 1);
+        border-bottom-color: rgba(180, 120, 255, 0.35);
+    }
+
+    .ms-compare tbody th {
+        font-weight: 600;
+        color: rgba(200, 170, 255, 0.9);
+        width: 11rem;
+    }
+
+    .ms-compare td:nth-child(2) {
+        color: rgba(255, 200, 190, 0.85);
+    }
+
+    .ms-compare td:nth-child(3) {
+        color: rgba(190, 240, 205, 0.88);
+    }
+
+.ms-lessons {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
+    .ms-lessons li {
+        margin-bottom: 0.3rem;
+    }
+
+.ms-footnote {
+    margin-top: 1.5rem !important;
+    font-size: 0.78rem;
+    color: rgba(180, 160, 220, 0.7);
+}
+
+/* ── Responsive ── */
+
+@media (max-width: 1100px) {
+    .ms-stage {
+        height: auto;
+        min-height: 0;
+    }
+
+    .ms-workbench {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ms-viewport {
+        flex: none;
+        height: 620px;
+    }
+
+    .ms-lines-panel {
+        max-height: none;
+    }
+
+    .ms-scenes-panel > .ms-console,
+    .ms-scenes-panel > .ms-code,
+    .ms-scenes-panel > .ms-session:not(.ms-session-lost) {
+        flex: none;
+        height: 300px;
+    }
+}
+
+@media (max-width: 768px) {
+    .ms-page {
+        height: auto;
+        overflow: visible;
+        padding: 1rem 0.5rem 3rem;
+    }
+
+    .ms-stage-tips {
+        gap: 0.6rem 1rem;
+    }
+
+    .ms-timeline li {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* AdminKit hid the sidebar on small screens and the hamburger slid it in. Sized by the
+   browser window, not the screen, so a narrow window never squeezes the chat. */
+@container (max-width: 620px) {
+    .ms-sidebar {
+        margin-left: -180px;
+    }
+
+    .ms-wrapper.ms-toggled .ms-sidebar {
+        margin-left: 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .ms-viewport {
+        height: 560px !important;
+    }
+
+    .ms-content {
+        padding: 1rem 0.75rem 0.4rem;
+    }
+
+    .ms-chat-box {
+        padding: 1.25rem 1rem;
+    }
+
+    .ms-send {
+        width: 64px;
+    }
+
+    .ms-footer {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ms-sidebar,
+    .ms-budget-used {
+        transition: none;
+    }
+}

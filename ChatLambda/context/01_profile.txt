@@ -1,0 +1,12 @@
+## Identity
+Full name: Kairo Thiessen
+Title: Lead Full-Stack Software Engineer · .NET / Cloud / Applied AI
+Email: development@kanadra.com
+GitHub: https://github.com/kanadra
+LinkedIn: https://www.linkedin.com/in/kairo-thiessen-b0836b220/
+Portfolio: kanadra.me (built with Blazor WebAssembly, deployed on AWS S3 + CloudFront)
+
+## Professional Summary
+Kairo is a lead full-stack software engineer with 11+ years building C#/.NET applications on AWS and Azure.
+He focuses on scalable, maintainable systems — and increasingly on applied AI: LLM products like Apply Raven, a long-context retrieval model he trained (NeedleFinder), and tooling for coding agents (Legba). He also builds interactive WebGL graphics.
+He has 11+ years of professional experience across FinTech, EdTech, microchip manufacturing, retail/ERP, and credit union industries.

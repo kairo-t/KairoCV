@@ -1,0 +1,90 @@
+@page "/demos/loanflow/checklist-admin"
+@inject DemoDataService Data
+
+<PageTitle>LoanFlow Demo - Checklist Admin</PageTitle>
+
+<div class="page-head">
+    <div>
+        <p class="page-eyebrow">Configuration</p>
+        <h1 class="page-title">Checklist Admin</h1>
+        <p class="page-subtitle">Manage the fictional checklist catalog. Changes are in-memory only.</p>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card-panel">
+            <div class="card-head">
+                <h5><i class="bi bi-card-checklist"></i>Templates</h5>
+                <span class="small-note">@Data.Templates.Count(t => t.Active) active · @Data.Templates.Count total</span>
+            </div>
+            <div class="card-body p-0">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Id</th><th>Name</th><th>Section</th><th>Items</th><th>Status</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in Data.Templates)
+                        {
+                            <tr>
+                                <td><span class="code-chip">@t.Id</span></td>
+                                <td class="fw-semibold">@t.Name</td>
+                                <td><span class="badge-pill badge-open">@t.Section</span></td>
+                                <td>@t.ItemCount</td>
+                                <td>
+                                    @if (t.Active)
+                                    {
+                                        <span class="badge-pill badge-complete"><i class="bi bi-check-circle"></i>Active</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-pill badge-open"><i class="bi bi-slash-circle"></i>Inactive</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="lf-check lf-switch mb-0">
+                                        <input class="lf-check-input" type="checkbox" role="switch"
+                                               checked="@t.Active" @onchange="() => Toggle(t.Id, t.Active)"
+                                               id="switch-@t.Id" />
+                                        <label class="lf-check-label small-note" for="switch-@t.Id">@(t.Active ? "ON" : "OFF")</label>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card-panel">
+            <div class="card-head"><h5><i class="bi bi-database"></i>Demo data</h5></div>
+            <div class="card-body">
+                <p class="small-note mb-3">Everything in this demo is fictional and resets on demand. Nothing here touches any real system.</p>
+                <button class="lf-btn lf-btn-outline-danger lf-btn-sm w-100 mb-2" @onclick="ResetDemo">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset demo data
+                </button>
+                <div class="small-note">
+                    @Data.Loans.Count loans · @Data.Templates.Count templates · @Data.Loans.Sum(l => l.ChecklistDone)/@Data.Loans.Sum(l => l.ChecklistTotal) checklist items done
+                </div>
+            </div>
+        </div>
+        <div class="card-panel mt-3">
+            <div class="card-head"><h5><i class="bi bi-link-45deg"></i>Quick links</h5></div>
+            <div class="card-body small-note">
+                <ul class="mb-0 ps-3">
+                    <li><a href="@Base">Dashboard</a></li>
+                    <li><a href="/demos/loanflow/loans">My Loans</a></li>
+                    <li><a href="/demos/loanflow/checklists">Checklist Interface</a></li>
+                    <li><a href="/demos/loanflow/about">About this demo</a></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private void Toggle(int id, bool currentlyActive) => Data.SetTemplateActive(id, !currentlyActive);
+
+    private void ResetDemo() => Data.Reset();
+}

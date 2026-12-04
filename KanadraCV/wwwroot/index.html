@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+
+    <title>Kairo Thiessen — Lead Full-Stack Software Engineer (.NET · Cloud · Applied AI)</title>
+    <meta name="description" content="Kairo Thiessen — Lead Full-Stack Software Engineer with 11+ years in C#/.NET, AWS, and Azure. Architected a flagship product that generated $1.2M in its first year and cut infrastructure costs ~80%. Portfolio, interactive WebGL demos, and an AI assistant." />
+    <meta name="author" content="Kairo Thiessen" />
+    <link rel="canonical" href="https://kanadra.me/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Kairo Thiessen" />
+    <meta property="og:title" content="Kairo Thiessen — Lead Full-Stack Software Engineer" />
+    <meta property="og:description" content="11+ years in C#/.NET, AWS & Azure. Architected a $1.2M flagship product, cut infrastructure costs ~80%. Interactive WebGL demos + an AI assistant." />
+    <meta property="og:url" content="https://kanadra.me/" />
+    <meta property="og:image" content="https://kanadra.me/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Kairo Thiessen — Lead Full-Stack Software Engineer" />
+    <meta name="twitter:description" content="11+ years in C#/.NET, AWS & Azure. Architected a $1.2M flagship product, cut infrastructure costs ~80%. Interactive WebGL demos + an AI assistant." />
+    <meta name="twitter:image" content="https://kanadra.me/og-image.png" />
+
+    <!-- Structured data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Person",
+      "name": "Kairo Thiessen",
+      "url": "https://kanadra.me/",
+      "image": "https://kanadra.me/og-image.png",
+      "email": "development@kanadra.com",
+      "jobTitle": "Lead Full-Stack Software Engineer",
+      "sameAs": [
+        "https://github.com/kanadra",
+        "https://www.linkedin.com/in/kairo-thiessen-b0836b220/"
+      ],
+      "knowsAbout": ["C#", ".NET", "AWS", "Azure", "SQL Server", "WebGL", "Applied AI"]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/App.css" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+
+    <!-- Privacy-friendly analytics — disabled until an account exists.
+         To enable Plausible: uncomment and confirm data-domain is kanadra.me.
+         (Or swap for self-hosted Umami.) No cookies / no PII; safe to ship.
+    <script defer data-domain="kanadra.me" src="https://plausible.io/js/script.js"></script>
+    -->
+</head>
+
+<body>
+    <div id="app">
+        <svg class="loading-progress">
+            <circle r="40%" cx="50%" cy="50%" />
+            <circle r="40%" cx="50%" cy="50%" />
+        </svg>
+        <div class="loading-progress-text"></div>
+    </div>
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="" class="reload">Reload</a>
+        <a class="dismiss">🗙</a>
+    </div>
+    <script src="_framework/blazor.webassembly.js"></script>
+    <!-- Site-wide animated WebGL2 nebula/stars background (BackgroundEffects.razor -> window.WebGL).
+         Load order matters: Utils/Nebula/Stars/Lines must precede WebGL.js, which composes them. -->
+    <script src="js/WebGL/Utils.js"></script>
+    <script src="js/WebGL/Nebula.js"></script>
+    <script src="js/WebGL/Stars.js"></script>
+    <script src="js/WebGL/Lines.js"></script>
+    <script src="js/WebGL/WebGL.js"></script>
+    <script src="js/PlaygroundWebGL.js"></script>
+    <!-- DigitRecognizer.js. TensorFlow.js is NOT loaded globally — DigitRecognizer.init()
+         lazy-injects tf.min.js (CDN, pinned v4) only when the Digit Recognizer demo is opened,
+         keeping the ~1MB dependency off every other page. -->
+    <script src="js/DigitRecognizer.js"></script>
+    <script src="js/EmergentSim.js"></script>
+    <script src="js/GraphViz.js"></script>
+    <!-- Component interop (function definitions only). These must load from here,
+         not from <script> tags inside .razor components: component-rendered scripts
+         are injected after first render, so an early nav click could hit an
+         undefined closeNav/toggleNav and abort navigation. -->
+    <script src="js/NavMenu.js"></script>
+    <script src="js/ChatBox.js"></script>
+    <script src="js/experience.js"></script>
+    <script src="js/MdnLabels.js"></script>
+    <script src="js/CodeAugmentor.js"></script>
+    <script src="js/MediScribe.js"></script>
+    <script src="js/Legba.js"></script>
+    <script src="js/NeedleFinder.js"></script>
+    <script src="js/Satchel.js"></script>
+</body>
+
+</html>

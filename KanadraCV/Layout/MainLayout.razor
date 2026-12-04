@@ -1,0 +1,71 @@
+@inherits LayoutComponentBase
+@inject NavigationManager NavManager
+
+<div class="page">
+    <BackgroundEffects />
+
+    <NavMenu />
+
+    <main class="page-fade @(isFadingOut ? "fade-out" : "")">
+        <article class="content">
+            @Body
+        </article>
+    </main>
+
+    <Chatbox />
+
+</div>
+
+
+@code {
+    private bool isFadingOut = false;
+
+    public static MainLayout? Instance { get; private set; }
+
+    protected override void OnInitialized()
+    {
+        Instance = this; // Store instance for external access
+    }
+
+    private CancellationTokenSource? _transitionCts;
+
+    // Quick opacity cross-fade: fade out (~150ms) -> swap route -> fade in (~150ms).
+    // prefers-reduced-motion users get an instant swap (see wwwroot/css/PageTransitions.css).
+    public async Task StartTransition(string newUrl)
+    {
+        // Skip the fade when re-selecting the page we're already on.
+        var current = NavManager.ToBaseRelativePath(NavManager.Uri).Split('?', '#')[0].Trim('/');
+        var target = newUrl.Trim('/');
+        if (string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _transitionCts?.Cancel(); // Cancel any in-flight transition
+        _transitionCts = new CancellationTokenSource();
+        var token = _transitionCts.Token;
+
+        isFadingOut = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            await Task.Delay(150, token);
+        }
+        catch (TaskCanceledException)
+        {
+            // A newer navigation superseded this one; it now owns the fade state.
+            return;
+        }
+
+        // Always restore visibility (fade back in) even if NavigateTo throws,
+        // so <main> can never get stuck at opacity:0.
+        try
+        {
+            NavManager.NavigateTo(newUrl);
+        }
+        finally
+        {
+            isFadingOut = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+}

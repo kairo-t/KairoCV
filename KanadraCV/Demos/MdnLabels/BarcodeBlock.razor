@@ -1,0 +1,13 @@
+@* A label's barcode control: bars stretched to the box (the reports used AutoModule),
+   with the human-readable digits centred underneath. *@
+<div class="mdn-barcode @(Mono ? "mdn-l-mono" : "mdn-f-arial")" style="@Style">
+    <Barcode Value="@Value" />
+    <span class="mdn-barcode-text" style="font-size:@Mm(TextSizeMm);height:@Mm(TextSizeMm * 1.15)">@Value</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public string Style { get; set; } = "";
+    [Parameter] public double TextSizeMm { get; set; }
+    [Parameter] public bool Mono { get; set; }
+}

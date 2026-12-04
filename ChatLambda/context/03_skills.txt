@@ -1,0 +1,12 @@
+## Technical Skills
+(Drawn from the work history, projects and demos above; the sections above say where each was used.)
+
+Languages: C#, VB.NET, Python, JavaScript, Kotlin, PHP, SQL, C++, HTML, CSS, GLSL/AGSL shaders
+.NET: .NET Framework through .NET 10, ASP.NET Core / MVC, Blazor WebAssembly, WinForms and DevExpress, Xamarin, Roslyn and MSBuild (Legba), .NET global tools
+Other frameworks: Django, Laravel, Jetpack Compose (Android)
+Applied AI and ML: building products on LLM APIs (OpenAI, Ollama, MiniMax), LLM retrieval for long contexts, training and evaluating models in Python with PyTorch and Hugging Face Transformers (the NeedleFinder ModernBERT cross-encoder), a CNN trained with TensorFlow and run in the browser with TensorFlow.js, tooling for coding agents
+Cloud and DevOps: AWS (S3, CloudFront, Lambda, API Gateway, EC2, SQS, RDS), Azure (hosting, Azure DevOps Pipelines), Terraform, Docker, GitHub Actions, Jenkins, CI/CD pipeline design
+Data: SQL Server, PostgreSQL, MySQL, SQLite, Apache Druid, relational database design
+Graphics and UI: WebGL2, Canvas 2D, GPU simulation in shaders, hand-written CSS design systems
+Integration: REST API design, ERP integration (SAP Business One), point-of-sale systems, Android handhelds and barcode/label printing
+Practices: architecture and technical leadership, unit and automated testing, mentoring, Git

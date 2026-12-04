@@ -1,0 +1,183 @@
+name: Deploy to S3
+
+on:
+  push:
+    branches:
+      - master
+  # Manual deploys from the Actions tab ("Run workflow").
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Where the site and chatbot are deployed. Forks: point these at your own
+# resources and update the `if:` on the deploy job below.
+env:
+  AWS_REGION: us-east-1
+  S3_BUCKET: kanadra.me
+  CLOUDFRONT_DISTRIBUTION_ID: E3SSZC8VDDED4C
+  LAMBDA_FUNCTION_NAME: kanadra-chat
+
+# Never cancel an in-flight deploy; let it finish, queue the next one.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+
+    - name: Restore dependencies
+      run: dotnet restore
+
+    - name: Build
+      run: dotnet build KanadraCV.sln --no-restore --configuration Release
+
+    - name: Test (.NET)
+      run: dotnet test KanadraCV.sln --no-build --configuration Release
+
+    - name: Test (JS)
+      shell: bash
+      run: |
+        if [ -f package.json ]; then
+          echo "Root package.json found - running JS tests."
+          npm ci
+          npm test
+        else
+          echo "No root package.json found - skipping JS tests."
+        fi
+
+  deploy:
+    needs: test
+    # Only the original repo deploys; forks still run the test job.
+    if: github.repository_owner == 'kanadra'
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+
+    - name: Restore dependencies
+      run: dotnet restore
+
+    - name: Publish (Release)
+      run: dotnet publish KanadraCV/KanadraCV.csproj -c Release -o publish
+
+    # ---------------------------------------------------------------------------
+    # AWS auth: currently uses long-lived access keys (secrets.AWS_ACCESS_KEY_ID /
+    # secrets.AWS_SECRET_ACCESS_KEY). This works and should stay until an OIDC IAM
+    # role exists.
+    #
+    # TO MIGRATE TO OIDC (no long-lived keys) once the role is created:
+    #   1. Add this permissions block at the job (or workflow) level:
+    #        permissions:
+    #          id-token: write   # required to request the OIDC token
+    #          contents: read
+    #   2. Replace the `with:` block of the step below with:
+    #        with:
+    #          role-to-assume: arn:aws:iam::<ACCOUNT_ID>:role/<ROLE_NAME>
+    #          aws-region: us-east-1
+    #   3. Remove the aws-access-key-id / aws-secret-access-key lines, and the
+    #      AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY repo secrets can be deleted.
+    # ---------------------------------------------------------------------------
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ env.AWS_REGION }}
+
+    # This .NET 8 publish fingerprints NO _framework filenames (verified: it
+    # emits plain dotnet.js / dotnet.native.wasm / dotnet.runtime.js /
+    # KanadraCV.wasm) — every URL is stable across deploys, so long-lived
+    # caching serves returning visitors a stale runtime against a fresh
+    # blazor.boot.json → SRI integrity failure, Blazor refuses to boot.
+    # Everything gets no-cache: browsers revalidate (cheap 304s via ETag) and
+    # CloudFront still shields the origin.
+    #
+    # `cp --recursive` (not `sync`) because runtime-pack files keep old
+    # package mtimes, so sync skips them as "unchanged" and never refreshes
+    # their Cache-Control metadata. cp always uploads and always sets headers.
+    # Gitea's ubuntu-latest image (ARM64 on the Raspberry Pi runner) has no AWS CLI;
+    # GitHub's hosted image did. Install the build for this CPU unless one exists.
+    - name: Install AWS CLI
+      run: |
+        if ! command -v aws >/dev/null 2>&1; then
+          SUDO=$(command -v sudo || true)
+          command -v unzip >/dev/null 2>&1 || { $SUDO apt-get update -qq && $SUDO apt-get install -y -qq unzip; }
+          curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m).zip" -o /tmp/awscliv2.zip
+          unzip -q /tmp/awscliv2.zip -d /tmp
+          $SUDO /tmp/aws/install
+        fi
+        aws --version
+
+    - name: Deploy framework files (force headers)
+      run: |
+        aws s3 cp publish/wwwroot/_framework s3://$S3_BUCKET/_framework \
+          --recursive \
+          --cache-control "no-cache"
+
+    - name: Prune stale framework files
+      run: |
+        aws s3 sync publish/wwwroot/_framework s3://$S3_BUCKET/_framework \
+          --delete \
+          --cache-control "no-cache"
+
+    - name: Deploy static assets
+      run: |
+        aws s3 sync publish/wwwroot/images s3://$S3_BUCKET/images \
+          --delete \
+          --cache-control "public, max-age=604800"
+        # js/ URLs are not fingerprinted, so a long max-age lets returning
+        # visitors run week-old scripts against new markup (e.g. a nav click
+        # calling a JS function that only exists in the new file). no-cache
+        # still allows caching but forces revalidation (cheap 304s); the
+        # CloudFront invalidation below only clears the edge, never browsers.
+        aws s3 sync publish/wwwroot/js s3://$S3_BUCKET/js \
+          --delete \
+          --cache-control "no-cache"
+
+    - name: Deploy no-cache files (change on every deploy)
+      run: |
+        aws s3 sync publish/wwwroot s3://$S3_BUCKET \
+          --delete \
+          --exclude "_framework/*" \
+          --exclude "images/*" \
+          --exclude "js/*" \
+          --cache-control "no-cache"
+
+    - name: Invalidate CloudFront cache
+      run: |
+        aws cloudfront create-invalidation \
+          --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
+          --paths "/*"
+
+    - name: Install Lambda tools
+      run: |
+        dotnet tool install -g Amazon.Lambda.Tools
+        echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+    - name: Package Lambda
+      run: |
+        cd ChatLambda
+        dotnet lambda package --output-package ../lambda.zip
+
+    - name: Deploy Lambda
+      run: |
+        aws lambda update-function-code \
+          --function-name "$LAMBDA_FUNCTION_NAME" \
+          --zip-file fileb://lambda.zip

@@ -1,0 +1,50 @@
+@* FrmBuscador in edit mode: the selected item numbers are shown read-only, and the format
+   and quantity typed here apply to every selected row. *@
+
+<MdnDialog Title="Edit label(s)" Width="380" ShowIcon="false" OnAccept="Accept" OnCancel="() => OnClose.InvokeAsync(null)">
+    <div class="mdn-form">
+        <label for="mdn-edit-items">Search:</label>
+        <input id="mdn-edit-items" class="mdn-input" disabled value="@string.Join(", ", Rows.Select(r => r.Product.ItemNumber))" />
+
+        <label for="mdn-edit-format">Format:</label>
+        <select id="mdn-edit-format" class="mdn-input" @bind="_format">
+            @foreach (var format in Enum.GetValues<LabelFormat>())
+            {
+                <option value="@format">@LabelDataService.FormatName(format)</option>
+            }
+        </select>
+
+        <label for="mdn-edit-qty">Quantity:</label>
+        <input id="mdn-edit-qty" class="mdn-input mdn-spin" type="number" min="1" max="@MaxQuantity" @bind="_quantity" @bind:event="oninput" />
+    </div>
+</MdnDialog>
+
+@code {
+    public const int MaxQuantity = 999;
+
+    private LabelFormat _format;
+    private int _quantity = 1;
+
+    [CascadingParameter] public MessageBoxState Messages { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<LabelRow> Rows { get; set; } = [];
+
+    /// <summary>The new format and quantity, or null when cancelled.</summary>
+    [Parameter] public EventCallback<(LabelFormat Format, int Quantity)?> OnClose { get; set; }
+
+    protected override void OnInitialized()
+    {
+        // Like the original, the dialog opens with the first selected row's values.
+        _format = Rows[0].Format;
+        _quantity = Rows[0].Quantity;
+    }
+
+    private async Task Accept()
+    {
+        if (_quantity is < 1 or > MaxQuantity)
+        {
+            await Messages.ShowAsync($"Incorrect information. The quantity must be between 1 and {MaxQuantity}.");
+            return;
+        }
+        await OnClose.InvokeAsync((_format, _quantity));
+    }
+}

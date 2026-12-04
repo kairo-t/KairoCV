@@ -1,0 +1,55 @@
+<nav class="lf-sidebar @(isCollapsed ? "collapsed" : "")" aria-label="LoanFlow demo">
+    <NavLink href="@Base" Match="NavLinkMatch.All" class="lf-brand">
+        <span class="lf-brand-mark">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5v-9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                <path d="M3 7.5L12 12l9-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            </svg>
+        </span>
+        @if (!isCollapsed)
+        {
+            <span class="lf-brand-text">
+                <span class="lf-brand-name">LoanFlow</span>
+                <span class="lf-brand-sub">UI Demo</span>
+            </span>
+        }
+    </NavLink>
+
+    <ul class="lf-nav-links">
+        @if (!isCollapsed) { <li class="lf-nav-label">Workspace</li> }
+        @foreach (var item in Items)
+        {
+            @if (item.Section is not null && !isCollapsed) { <li class="lf-nav-label">@item.Section</li> }
+            <li>
+                <NavLink class="lf-nav-link" href="@item.Href" Match="@(item.Exact ? NavLinkMatch.All : NavLinkMatch.Prefix)" title="@item.Label">
+                    <i class="bi @item.Icon"></i>
+                    @if (!isCollapsed) { <span>@item.Label</span> }
+                </NavLink>
+            </li>
+        }
+    </ul>
+
+    <div class="lf-sidebar-footer">
+        <button class="lf-collapse-btn" @onclick="Toggle" title="@(isCollapsed ? "Expand" : "Collapse")">
+            <i class="bi @(isCollapsed ? "bi-chevron-right" : "bi-chevron-left")"></i>
+            @if (!isCollapsed) { <span>Collapse</span> }
+        </button>
+    </div>
+</nav>
+
+@code {
+    private sealed record NavItem(string Href, string Icon, string Label, bool Exact = false, string? Section = null);
+
+    private static readonly NavItem[] Items =
+    [
+        new(Base, "bi-speedometer2", "Dashboard", Exact: true),
+        new($"{Base}/loans", "bi-cash-stack", "My Loans"),
+        new($"{Base}/checklists", "bi-list-check", "Checklist Interface"),
+        new($"{Base}/checklist-admin", "bi-sliders", "Checklist Admin", Section: "Configuration"),
+        new($"{Base}/about", "bi-info-circle", "About this demo"),
+    ];
+
+    private bool isCollapsed;
+
+    private void Toggle() => isCollapsed = !isCollapsed;
+}

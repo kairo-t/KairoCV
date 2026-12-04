@@ -1,0 +1,33 @@
+/* Ensure main container remains in place */
+main {
+    position: relative;
+    height: auto;
+    opacity: 1;
+    transition: opacity 0.3s ease-in-out;
+}
+    /* Ensure content is hidden properly before expanding */
+    main[hidden] {
+        display: none;
+    }
+
+/* Page transition: quick opacity cross-fade (~150ms out / ~150ms in), driven by
+   MainLayout toggling the `fade-out` class. Lives here (global) because the app
+   does not load Blazor scoped-CSS bundles. */
+main.page-fade {
+    transition: opacity 0.15s ease-in-out;
+}
+
+    main.page-fade.fade-out {
+        opacity: 0;
+    }
+
+/* Reduced motion: no fade, swap instantly. */
+@media (prefers-reduced-motion: reduce) {
+    main.page-fade {
+        transition: none;
+    }
+
+        main.page-fade.fade-out {
+            opacity: 1;
+        }
+}

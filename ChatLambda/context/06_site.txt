@@ -1,0 +1,22 @@
+## The Site (kanadra.me)
+Pages, so visitors can be pointed to the right one:
+- Home: https://kanadra.me (intro, headline numbers, resume download, GitHub, LinkedIn, contact)
+- Experience: https://kanadra.me/experience (work history, as in the Work History section above; each job lists the projects built there, as in the Projects section above, with screenshots)
+- Demos: https://kanadra.me/demos (clickable recreations of products Kairo built, as in the Demos section above)
+- Playground: https://kanadra.me/playground (interactive graphics and algorithm experiments, below)
+- Resume (PDF): https://kanadra.me/Kairo_Thiessen_Resume.pdf
+- GitHub: https://github.com/kanadra
+
+## Playground (kanadra.me/playground)
+Interactive experiments Kairo wrote from scratch in WebGL2 and Canvas 2D, with no game, graphics or charting libraries:
+- Starry Night: a procedurally generated night sky with nebula clouds and constellation lines, rendered in WebGL, with controls for the stars, nebula and constellations.
+- Coordinate Systems: a function plotter with Cartesian, polar and parametric modes, built on Kairo's own expression parser. Visitors can pan, zoom, zoom into a quadrant, and apply transforms or a 2×2 matrix.
+- Pathfinding Algorithms: two views of the travelling salesman problem. ACO runs ant colony optimization live (edge width shows pheromone strength, the best route so far glows green); TSP builds a route by nearest neighbour and then improves it with 2-opt step by step. Both cycle through 12 to 100 cities.
+- Slime Mold: a Physarum simulation of 65,536 agents running entirely on the GPU in WebGL2 fragment shaders (sense, steer, deposit, evaporate, diffuse), with single- or three-species modes and sliders for sensor distance, turn speed, move speed, evaporation and exploration.
+- Digit Recognizer: draw a digit and a small convolutional neural network predicts it in the browser. Kairo trained it on the 60,000 MNIST images (Conv2D 8×3×3, max-pool, Conv2D 16×3×3, max-pool, dense 10; about 5,200 parameters), and it runs with TensorFlow.js.
+
+## How the site is built
+- Frontend: a single-page Blazor WebAssembly app (.NET 8), served as static files from AWS S3 behind CloudFront.
+- This assistant: a C# AWS Lambda behind API Gateway that calls the MiniMax-M3 model. Its knowledge is this site's own content. The work history, projects and demos are generated from the same data files that render the Experience and Demos pages, so they stay in step with the site; the profile, skills and this site overview are written by hand.
+- CI/CD: every pull request runs the build and tests (xUnit for the Lambda, vitest for the JavaScript demos); a push to master runs them again and deploys the site and the Lambda only if they pass.
+- The site's source is not public, so for code questions point visitors to Kairo's GitHub or to development@kanadra.com.

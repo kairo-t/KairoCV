@@ -1,0 +1,38 @@
+@inject LabelDataService Data
+@* FrmUbicaciones: one label for every product stored at a shelf location of the main store. *@
+
+<MdnDialog Title="Add by location" Width="300" OnAccept="Accept" OnCancel="() => OnClose.InvokeAsync(null)">
+    <div class="mdn-form">
+        <label for="mdn-loc">Location:</label>
+        <select id="mdn-loc" class="mdn-input" @bind="_bin">
+            @foreach (var bin in _bins)
+            {
+                <option value="@bin">@bin</option>
+            }
+        </select>
+    </div>
+</MdnDialog>
+
+@code {
+    private List<string> _bins = [];
+    private string _bin = "";
+
+    [CascadingParameter] public MessageBoxState Messages { get; set; } = default!;
+    [Parameter] public EventCallback<List<LabelRow>?> OnClose { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _bins = Data.Bins();
+        _bin = _bins[0];
+    }
+
+    private async Task Accept()
+    {
+        // The original used format index 1 (the large label) for location batches.
+        var rows = Data.ProductsInBin(_bin)
+            .Select(p => new LabelRow { Product = p, Format = LabelFormat.Large, Quantity = 1 })
+            .ToList();
+        await Messages.ShowAsync($"Added {rows.Count} labels to the list.", "Success");
+        await OnClose.InvokeAsync(rows);
+    }
+}

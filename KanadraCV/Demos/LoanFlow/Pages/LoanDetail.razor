@@ -1,0 +1,192 @@
+@page "/demos/loanflow/loan/{simpleId:int}"
+@inject DemoDataService Data
+
+<PageTitle>LoanFlow Demo - Loan @SimpleId</PageTitle>
+
+@if (loan == null)
+{
+    <div class="card-panel">
+        <div class="card-body empty-state">
+            <i class="bi bi-question-circle"></i>
+            <h5>Loan @SimpleId not found</h5>
+            <a href="/demos/loanflow/loans" class="lf-btn lf-btn-primary">Back to My Loans</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="page-head">
+        <div>
+            <p class="page-eyebrow">Loan detail</p>
+            <h1 class="page-title mb-1">Loan <span class="code-chip">@loan.SimpleId</span></h1>
+            <p class="page-subtitle">@loan.BorrowerLastName · @loan.Channel · @loan.ProductType · @Money(loan.Amount)</p>
+        </div>
+        <div class="page-actions">
+            <a href="/demos/loanflow/loans" class="lf-btn lf-btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back</a>
+            <button class="lf-btn lf-btn-primary" @onclick="() => ShowChecklists(loan.SimpleId)">
+                <i class="bi bi-list-check me-1"></i>Open Checklists
+            </button>
+        </div>
+    </div>
+
+    <div class="card-panel mb-3">
+        <div class="card-head"><h5><i class="bi bi-diagram-3"></i>Pipeline</h5></div>
+        <div class="card-body">
+            <div class="milestone-strip">
+                @{
+                    var milestones = new[] { "Draft", "Submitted", "Processing", "Closing", "Funded" };
+                    for (var i = 0; i < milestones.Length; i++)
+                    {
+                        var state = i < loan.Milestone ? "done" : i == loan.Milestone ? "current" : "";
+                        <div class="milestone-node @state">
+                            <span class="milestone-connector"></span>
+                            <span class="milestone-dot">
+                                @(i < loan.Milestone ? "✓" : (i + 1).ToString())
+                            </span>
+                            <span class="milestone-label">@milestones[i]</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-8">
+            <div class="card-panel h-100">
+                <div class="card-head">
+                    <h5><i class="bi bi-receipt"></i>Loan details</h5>
+                    <StatusBadge Status="@loan.LoanStatus" />
+                </div>
+                <div class="card-body">
+                    <div class="detail-grid">
+                        <div class="detail-cell"><span class="detail-label">Amount</span><span class="detail-value fs-5">@Money(loan.Amount)</span></div>
+                        <div class="detail-cell"><span class="detail-label">State</span><span class="detail-value">@loan.State</span></div>
+                        <div class="detail-cell"><span class="detail-label">Partner</span><span class="detail-value">@loan.PartnerName</span></div>
+                        <div class="detail-cell"><span class="detail-label">Reason</span><span class="detail-value">@loan.LoanReason</span></div>
+                        <div class="detail-cell"><span class="detail-label">Submitted</span><span class="detail-value">@Date(loan.SubmissionDate)</span></div>
+                        <div class="detail-cell"><span class="detail-label">Closing</span><span class="detail-value">@(loan.ClosingDate is { } closing ? Date(closing) : "—")</span></div>
+                    </div>
+                    <div class="mt-3 d-flex gap-2 flex-wrap">
+                        <button class="lf-btn lf-btn-sm lf-btn-outline-primary" disabled="@(loan.Milestone <= 0)" @onclick="() => ChangeMilestone(-1)">
+                            <i class="bi bi-arrow-left me-1"></i>Previous stage
+                        </button>
+                        <button class="lf-btn lf-btn-sm lf-btn-primary" disabled="@(loan.Milestone >= 4)" @onclick="() => ChangeMilestone(1)">
+                            Next stage<i class="bi bi-arrow-right ms-1"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card-panel h-100">
+                <div class="card-head"><h5><i class="bi bi-bar-chart-steps"></i>Checklist summary</h5></div>
+                <div class="card-body">
+                    <div class="d-flex align-items-baseline justify-content-between mb-2">
+                        <span class="text-muted small">Completion</span>
+                        <span class="fw-bold">@loan.ChecklistDone/@loan.ChecklistTotal · @loan.PercentComplete%</span>
+                    </div>
+                    <div class="prog-track mb-3"><span class="prog-fill @FillClass" style="width:@(loan.PercentComplete)%"></span></div>
+                    @foreach (var c in loan.Checklists)
+                    {
+                        <div class="checklist-block">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="fw-semibold">@c.TemplateName</span>
+                                <span class="text-muted">@c.Completed/@c.Total</span>
+                            </div>
+                            <div class="prog-track"><span class="prog-fill" style="width:@(c.Total == 0 ? 0 : (int)Math.Round(100.0 * c.Completed / c.Total))%"></span></div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="card-panel">
+                <div class="card-head">
+                    <h5><i class="bi bi-check2-square"></i>Tasks</h5>
+                    <span class="small-note">@loan.Tasks.Count(t => t.Done)/@loan.Tasks.Count done</span>
+                </div>
+                <div class="card-body">
+                    @if (loan.Tasks.Count == 0)
+                    {
+                        <div class="small-note">No tasks yet.</div>
+                    }
+                    @foreach (var task in loan.Tasks)
+                    {
+                        var state = task.State();
+                        <div class="task-row">
+                            <input type="checkbox" class="lf-check-input mt-0" checked="@task.Done"
+                                   @onchange="() => ToggleTask(task.Id)" />
+                            <span class="task-text @(task.Done ? "done" : "")">@task.Text</span>
+                            <span class="small-note">@task.Assignee · @Date(task.DueDate, "MMM d")</span>
+                            <span class="badge-pill @TaskBadge(state)">@state</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card-panel">
+                <div class="card-head">
+                    <h5><i class="bi bi-list-check"></i>Checklist items</h5>
+                    <span class="small-note">Click an item to toggle</span>
+                </div>
+                <div class="card-body">
+                    @foreach (var c in loan.Checklists)
+                    {
+                        <div class="small text-muted fw-semibold mb-1">@c.TemplateName</div>
+                        @foreach (var item in c.Items)
+                        {
+                            <div class="checklist-item @(item.Complete ? "done" : "")" @onclick="() => ToggleItem(c.TemplateId, item.Id)">
+                                <input type="checkbox" class="lf-check-input mt-0 decoration-check" checked="@item.Complete" tabindex="-1" aria-hidden="true" />
+                                <span class="item-title">@item.Title</span>
+                                <span class="item-owner">@item.Owner</span>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int SimpleId { get; set; }
+
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private DemoLoan? loan;
+
+    protected override void OnParametersSet()
+    {
+        loan = Data.GetLoan(SimpleId);
+    }
+
+    private string FillClass => loan!.PercentComplete >= 100 ? "good" : loan.PercentComplete >= 50 ? "" : "warn";
+
+    private void ChangeMilestone(int delta)
+    {
+        if (loan == null) return;
+        Data.SetMilestone(loan.SimpleId, loan.Milestone + delta);
+        loan = Data.GetLoan(SimpleId);
+    }
+
+    private void ToggleTask(int taskId)
+    {
+        Data.ToggleTask(SimpleId, taskId);
+        loan = Data.GetLoan(SimpleId);
+    }
+
+    private void ToggleItem(int templateId, int itemId)
+    {
+        Data.ToggleChecklistItem(SimpleId, templateId, itemId);
+        loan = Data.GetLoan(SimpleId);
+    }
+
+    private void ShowChecklists(int id) => Nav.NavigateTo(ChecklistsHref(id));
+
+    private string TaskBadge(string state) => state == "Done" ? "badge-complete" : state == "Overdue" ? "badge-risk" : "badge-open";
+}

@@ -1,0 +1,308 @@
+@page "/experience"
+@using KanadraCV.Models
+@using KanadraCV.Services
+@inject PortfolioDataService PortfolioData
+
+<PageTitle>Kairo T. - Experience</PageTitle>
+
+@* Single top-level heading for a11y / FocusOnNavigate Selector="h1".
+   Visually hidden so the existing full-viewport timeline layout is unchanged. *@
+<h1 style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Experience</h1>
+
+@if (loadFailed)
+{
+    <div class="experience-container">
+        <p>Sorry — the work history couldn't be loaded. Check your connection and reload the page to try again.</p>
+    </div>
+}
+else if (Jobs is null)
+{
+    <div class="experience-container">
+        <p>Loading…</p>
+    </div>
+}
+else
+{
+    <div class="experience-container">
+        <div class="timeline">
+            @foreach (var year in TimelineYears)
+            {
+                <div class="timeline-marker" onmouseover="highlightJobsForYear(@year)" onmouseout="resetHighlight()">
+                    <span>@year</span>
+                    <div class="timeline-dot" data-year="@year"></div>
+                </div>
+            }
+        </div>
+
+        <div class="job-list">
+            @foreach (var job in Jobs)
+            {
+                var jobYears = string.Join(",", job.TimeSpans.SelectMany(ts => Enumerable.Range(ts.Start.Year, ts.End.Year - ts.Start.Year + 1)));
+                var expanded = expandedJobId == job.Id;
+                var projects = ProjectsFor(job.Id);
+                var detailsId = $"{job.Id}-details";
+
+                <article class="job-box @(expanded ? "expanded" : "")"
+                         id="@job.Id"
+                         data-years="@jobYears"
+                         onmouseover="highlightYearsForJob('@job.Id')"
+                         onmouseout="resetHighlight()">
+                    <h2 class="job-heading">
+                        <button type="button" class="job-toggle"
+                                aria-expanded="@(expanded ? "true" : "false")"
+                                aria-controls="@detailsId"
+                                onfocus="highlightYearsForJob('@job.Id')"
+                                onblur="resetHighlight()"
+                                @onclick="() => ToggleJob(job.Id)">
+                            <span class="job-toggle-text">
+                                <span class="job-title">@job.Title</span>
+                                <span class="job-company">@job.Company</span>
+                            </span>
+                            <span class="job-dates">@string.Join(", ", job.TimeSpans.Select(FormatSpan))</span>
+                            <span class="job-chevron" aria-hidden="true"></span>
+                        </button>
+                    </h2>
+
+                    <p class="job-summary">@job.Description</p>
+
+                    @if (projects.Count > 0 && !expanded)
+                    {
+                        @* Collapsed: a strip of project thumbnails, each opening that project directly. *@
+                        <div class="job-thumbs">
+                            @foreach (var project in projects.Take(MaxThumbs))
+                            {
+                                <button type="button" class="job-thumb" title="@project.Title"
+                                        aria-label="@($"Open project: {project.Title}")"
+                                        @onclick="() => OpenProject(project)">
+                                    <img src="@project.ImageUrl" alt="" loading="lazy" />
+                                </button>
+                            }
+                            <button type="button" class="job-thumbs-more" @onclick="() => ToggleJob(job.Id)">
+                                @(projects.Count == 1 ? "1 project" : $"{projects.Count} projects")
+                                @if (projects.Count > MaxThumbs)
+                                {
+                                    <span> (+@(projects.Count - MaxThumbs) more)</span>
+                                }
+                            </button>
+                        </div>
+                    }
+
+                    <div class="job-details" id="@detailsId" inert="@(!expanded)">
+                        <div class="job-details-inner">
+                            @if (job.Achievements.Count > 0)
+                            {
+                                <h3>Highlights</h3>
+                                <ul class="job-highlights">
+                                    @foreach (var achievement in job.Achievements)
+                                    {
+                                        <li>@achievement</li>
+                                    }
+                                </ul>
+                            }
+
+                            @if (projects.Count > 0)
+                            {
+                                <h3>Projects</h3>
+                                <div class="project-grid">
+                                    @foreach (var project in projects)
+                                    {
+                                        <button type="button" class="project-tile" @onclick="() => OpenProject(project)">
+                                            <span class="project-tile-image">
+                                                <img src="@project.ImageUrl" alt="" loading="lazy" />
+                                                @if (project.Demo is not null)
+                                                {
+                                                    <span class="project-tile-badge">Demo</span>
+                                                }
+                                            </span>
+                                            <span class="project-tile-body">
+                                                <span class="project-tile-title">@project.Title</span>
+                                                <span class="project-tile-desc">@project.Description</span>
+                                            </span>
+                                        </button>
+                                    }
+                                </div>
+                            }
+
+                            @if (job.Responsibilities.Count > 0)
+                            {
+                                <h3>Responsibilities</h3>
+                                <ul>
+                                    @foreach (var responsibility in job.Responsibilities)
+                                    {
+                                        <li>@responsibility</li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+    </div>
+
+    @if (selectedProject is not null)
+    {
+        var siblings = ProjectsFor(selectedProject.JobId);
+        var position = siblings.IndexOf(selectedProject);
+        var job = Jobs.FirstOrDefault(j => j.Id == selectedProject.JobId);
+
+        <div class="project-modal-backdrop" @onclick="CloseProject">
+            <div class="project-modal" role="dialog" aria-modal="true" aria-labelledby="project-modal-title"
+                 tabindex="-1" @ref="modalRef"
+                 @onclick:stopPropagation="true" @onkeydown="HandleModalKeyDown">
+                <button type="button" class="project-modal-close" aria-label="Close" @onclick="CloseProject">&times;</button>
+
+                <img class="project-modal-image" src="@selectedProject.ImageUrl" alt="@selectedProject.Title" />
+
+                <div class="project-modal-body">
+                    <p class="project-modal-company">@(job?.Company ?? selectedProject.CompanyName)</p>
+                    <h2 id="project-modal-title">@selectedProject.Title</h2>
+                    <p class="project-modal-desc">@selectedProject.Description</p>
+
+                    <ul class="project-tech" aria-label="Tech stack">
+                        @foreach (var tech in selectedProject.TechStack)
+                        {
+                            <li>@tech</li>
+                        }
+                    </ul>
+
+                    @if (selectedProject.Impacts.Count > 0)
+                    {
+                        <h3>Impact</h3>
+                        <ul>
+                            @foreach (var impact in selectedProject.Impacts)
+                            {
+                                <li>@impact</li>
+                            }
+                        </ul>
+                    }
+
+                    @if (selectedProject.TeamSkills.Count > 0)
+                    {
+                        <h3>My role</h3>
+                        <ul>
+                            @foreach (var skill in selectedProject.TeamSkills)
+                            {
+                                <li>@skill</li>
+                            }
+                        </ul>
+                    }
+
+                    <div class="project-modal-actions">
+                        @if (selectedProject.Demo is not null)
+                        {
+                            <a class="project-demo-link" href="@selectedProject.Demo">Try the demo &rarr;</a>
+                        }
+                        @if (!string.IsNullOrEmpty(selectedProject.Link))
+                        {
+                            <a class="project-ext-link" href="@selectedProject.Link" target="_blank" rel="noopener">View project &#x2197;</a>
+                        }
+                        @if (siblings.Count > 1)
+                        {
+                            <span class="project-modal-nav">
+                                <button type="button" aria-label="Previous project" @onclick="() => StepProject(-1)">&#x276E;</button>
+                                <span>@(position + 1) / @siblings.Count</span>
+                                <button type="button" aria-label="Next project" @onclick="() => StepProject(1)">&#x276F;</button>
+                            </span>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    // Collapsed job cards show this many project thumbnails before "+N more".
+    private const int MaxThumbs = 4;
+
+    private string? expandedJobId = null;
+
+    private List<JobExperience>? Jobs;
+    private List<Project> Projects = new();
+    private bool loadFailed;
+
+    private Project? selectedProject;
+    private ElementReference modalRef;
+    private bool focusModal;
+
+    private List<int> TimelineYears = new();
+    private DateTime EarliestDate;
+    private DateTime CurrentDate = DateTime.Now;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var jobsTask = PortfolioData.GetJobsAsync();
+        var projectsTask = PortfolioData.GetProjectsAsync();
+        Jobs = await jobsTask;
+        // Projects are a bonus on this page: if they fail to load, the work history still renders.
+        Projects = await projectsTask ?? new();
+
+        // Null = fetch failed; an empty list would crash the timeline maths below.
+        loadFailed = Jobs is null || Jobs.Count == 0;
+        if (loadFailed) { Jobs = null; return; }
+
+        EarliestDate = Jobs!.SelectMany(j => j.TimeSpans).Min(ts => ts.Start);
+
+        for (int year = EarliestDate.Year; year <= CurrentDate.Year; year++)
+        {
+            TimelineYears.Add(year);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusModal && selectedProject is not null)
+        {
+            focusModal = false;
+            await modalRef.FocusAsync();
+        }
+    }
+
+    private List<Project> ProjectsFor(string jobId) => Projects.Where(p => p.JobId == jobId).ToList();
+
+    private static string FormatSpan(JobTimeSpan ts)
+    {
+        if (ts.RawEnd is null)
+            return $"{ts.Start:yyyy} - Present";
+
+        return ts.Start.Year == ts.RawEnd.Value.Year
+            ? $"{ts.Start:yyyy}"
+            : $"{ts.Start:yyyy} - {ts.RawEnd:yyyy}";
+    }
+
+    private void ToggleJob(string jobId) =>
+        expandedJobId = expandedJobId == jobId ? null : jobId;
+
+    private void OpenProject(Project project)
+    {
+        selectedProject = project;
+        focusModal = true;
+    }
+
+    private void CloseProject() => selectedProject = null;
+
+    private void StepProject(int delta)
+    {
+        if (selectedProject is null) return;
+        var siblings = ProjectsFor(selectedProject.JobId);
+        var index = siblings.IndexOf(selectedProject);
+        selectedProject = siblings[(index + delta + siblings.Count) % siblings.Count];
+    }
+
+    private void HandleModalKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Escape":
+                CloseProject();
+                break;
+            case "ArrowRight":
+                StepProject(1);
+                break;
+            case "ArrowLeft":
+                StepProject(-1);
+                break;
+        }
+    }
+}

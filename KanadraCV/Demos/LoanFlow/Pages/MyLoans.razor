@@ -1,0 +1,131 @@
+@page "/demos/loanflow/loans"
+@inject DemoDataService Data
+
+<PageTitle>LoanFlow Demo - My Loans</PageTitle>
+
+<div class="page-head">
+    <div>
+        <p class="page-eyebrow">Book</p>
+        <h1 class="page-title">My Loans</h1>
+        <p class="page-subtitle">Every fictional loan in the demo book, with live checklist progress.</p>
+    </div>
+</div>
+
+<div class="card-panel">
+    <div class="card-body" style="padding-bottom:12px">
+        <div class="row g-2 align-items-center">
+            <div class="col-md-5 col-sm-12">
+                <input class="lf-input" placeholder="Search Simple ID or borrower last name"
+                       value="@search" @oninput="OnSearch" />
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <select class="lf-select" value="@statusFilter" @onchange="OnStatusFilter">
+                    <option value="">All statuses</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Complete">Complete</option>
+                    <option value="At Risk">At Risk</option>
+                    <option value="Pending">Pending</option>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6 text-md-end">
+                <select class="lf-select" value="@pageSize" @onchange="OnPageSize">
+                    <option>10</option><option>20</option><option>25</option><option>50</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    @{
+        var filtered = Data.Loans
+            .Where(l => string.IsNullOrWhiteSpace(search)
+                        || l.SimpleId.ToString().Contains(search, StringComparison.OrdinalIgnoreCase)
+                        || l.BorrowerLastName.Contains(search, StringComparison.OrdinalIgnoreCase))
+            .Where(l => string.IsNullOrEmpty(statusFilter) || l.LoanStatus == statusFilter)
+            .ToList();
+        filtered = ApplySort(filtered).ToList();
+
+        var totalPages = Math.Max(1, (int)Math.Ceiling(filtered.Count / (double)pageSize));
+        if (pageIndex > totalPages) pageIndex = totalPages;
+        var pageItems = filtered.Skip((pageIndex - 1) * pageSize).Take(pageSize).ToList();
+    }
+
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th class="sortable-th" @onclick="() => ToggleSort(nameof(DemoLoan.SimpleId))">ID <span class="sort-arrow">@Arrow(nameof(DemoLoan.SimpleId))</span></th>
+                    <th class="sortable-th" @onclick="() => ToggleSort(nameof(DemoLoan.BorrowerLastName))">Borrower <span class="sort-arrow">@Arrow(nameof(DemoLoan.BorrowerLastName))</span></th>
+                    <th class="sortable-th" @onclick="() => ToggleSort(nameof(DemoLoan.SubmissionDate))">Submitted <span class="sort-arrow">@Arrow(nameof(DemoLoan.SubmissionDate))</span></th>
+                    <th>Channel</th>
+                    <th>Product</th>
+                    <th class="sortable-th" @onclick="() => ToggleSort(nameof(DemoLoan.Amount))">Amount <span class="sort-arrow">@Arrow(nameof(DemoLoan.Amount))</span></th>
+                    <th class="sortable-th" @onclick="() => ToggleSort(nameof(DemoLoan.LoanStatus))">Status <span class="sort-arrow">@Arrow(nameof(DemoLoan.LoanStatus))</span></th>
+                    <th>Checklist</th>
+                    <th class="sortable-th" @onclick="() => ToggleSort(nameof(DemoLoan.LastModified))">Updated <span class="sort-arrow">@Arrow(nameof(DemoLoan.LastModified))</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (pageItems.Count == 0)
+                {
+                    <tr><td colspan="9"><div class="empty-state"><i class="bi bi-search"></i>No loans match your search.</div></td></tr>
+                }
+                @foreach (var loan in pageItems)
+                {
+                    <tr>
+                        <td><a href="@LoanHref(loan.SimpleId)" class="code-chip">@loan.SimpleId</a></td>
+                        <td>@loan.BorrowerLastName</td>
+                        <td>@Date(loan.SubmissionDate, "MM/dd/yyyy")</td>
+                        <td>@loan.Channel</td>
+                        <td>@loan.ProductType</td>
+                        <td>@Money(loan.Amount)</td>
+                        <td><StatusBadge Status="@loan.LoanStatus" /></td>
+                        <td style="min-width:170px">
+                            <ChecklistProgressBar Name="@($"{loan.ChecklistDone}/{loan.ChecklistTotal}")" Done="@loan.ChecklistDone" Total="@loan.ChecklistTotal" Href="@LoanHref(loan.SimpleId)" />
+                        </td>
+                        <td>@Date(loan.LastModified)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center" style="padding:14px 18px;border-top:1px solid var(--card-border)">
+        <div class="small-note">@filtered.Count loan(s) · page @pageIndex of @totalPages</div>
+        <div class="pager">
+            <button class="lf-btn lf-btn-outline-secondary lf-btn-sm" disabled="@(pageIndex <= 1)" @onclick="() => PageBy(-1)" title="Previous"><i class="bi bi-chevron-left"></i></button>
+            <button class="lf-btn lf-btn-outline-secondary lf-btn-sm" disabled="@(pageIndex >= totalPages)" @onclick="() => PageBy(1)" title="Next"><i class="bi bi-chevron-right"></i></button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string search = "";
+    private string statusFilter = "";
+    private int pageSize = 10;
+    private int pageIndex = 1;
+    private string sortKey = nameof(DemoLoan.LastModified);
+    private bool descending = true;
+
+    private void OnSearch(ChangeEventArgs e) { search = e.Value?.ToString() ?? ""; pageIndex = 1; }
+    private void OnStatusFilter(ChangeEventArgs e) { statusFilter = e.Value?.ToString() ?? ""; pageIndex = 1; }
+    private void OnPageSize(ChangeEventArgs e) { pageSize = int.TryParse(e.Value?.ToString(), out var n) ? n : 10; pageIndex = 1; }
+    private void PageBy(int delta) => pageIndex += delta;
+
+    private void ToggleSort(string key)
+    {
+        if (sortKey == key) descending = !descending;
+        else { sortKey = key; descending = false; }
+    }
+
+    private string Arrow(string key) => sortKey != key ? "" : descending ? "▼" : "▲";
+
+    private IEnumerable<DemoLoan> ApplySort(IEnumerable<DemoLoan> src) => sortKey switch
+    {
+        nameof(DemoLoan.BorrowerLastName) => descending ? src.OrderByDescending(l => l.BorrowerLastName) : src.OrderBy(l => l.BorrowerLastName),
+        nameof(DemoLoan.SubmissionDate) => descending ? src.OrderByDescending(l => l.SubmissionDate) : src.OrderBy(l => l.SubmissionDate),
+        nameof(DemoLoan.Amount) => descending ? src.OrderByDescending(l => l.Amount) : src.OrderBy(l => l.Amount),
+        nameof(DemoLoan.LoanStatus) => descending ? src.OrderByDescending(l => l.LoanStatus) : src.OrderBy(l => l.LoanStatus),
+        nameof(DemoLoan.LastModified) => descending ? src.OrderByDescending(l => l.LastModified) : src.OrderBy(l => l.LastModified),
+        _ => descending ? src.OrderByDescending(l => l.SimpleId) : src.OrderBy(l => l.SimpleId),
+    };
+}

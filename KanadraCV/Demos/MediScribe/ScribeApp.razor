@@ -1,0 +1,590 @@
+@page "/demos/mediscribe"
+@inject IJSRuntime JS
+@implements IDisposable
+@using System.Globalization
+@using static KanadraCV.Demos.MediScribe.Simulator
+@* MediScribe (June–July 2023): an ASP.NET Core MVC prototype on the AdminKit theme where a doctor
+   describes a visit and gpt-3.5-turbo-16k writes the medical record. This page recreates its chat
+   page and its controller's behaviour (session storage, one flattened prompt, max_tokens 12,288,
+   errors returned as ""), with a deterministic stand-in for the model (Scribe.cs), and shows what
+   the original hid: the requests, the token budget and what the server remembered.
+   Every style is scoped under ms- classes (wwwroot/css/MediScribeDemo.css). *@
+
+<PageTitle>MediScribe Demo - AI medical scribe prototype, 2023</PageTitle>
+
+<div class="ms-page">
+    <div class="ms-stage">
+        <div class="ms-stage-head">
+            <a class="ms-pill" href="demos"><span aria-hidden="true">&larr;</span> All demos</a>
+            <div class="ms-stage-heading">
+                <h1 class="ms-stage-title">MediScribe <span class="ms-stage-subtitle">AI medical scribe prototype, summer 2023</span></h1>
+                <span class="ms-stage-note">Replayed model · fictional patients · runs entirely in your browser</span>
+            </div>
+            <button type="button" class="ms-pill" @onclick="ResetDemo"><span aria-hidden="true">&#x21ba;</span> Reset demo</button>
+        </div>
+
+        <div class="ms-stage-tips">
+            <div class="ms-step" role="group" aria-label="Scenarios">
+                <span class="ms-step-num" aria-hidden="true">1</span>
+                <span class="ms-step-text">Pick a scenario</span>
+                <span class="ms-chips">
+                    @foreach (var s in Scenarios.All)
+                    {
+                        <button type="button" class="ms-chip @(s == _scenario ? "active" : "")" aria-pressed="@(s == _scenario)" title="@s.Hint" @onclick="() => StartScenario(s)">@s.Name</button>
+                    }
+                </span>
+            </div>
+            <div class="ms-step">
+                <span class="ms-step-num" aria-hidden="true">2</span>
+                <span class="ms-step-text">Send the doctor's lines, or type your own</span>
+            </div>
+            <div class="ms-step">
+                <span class="ms-step-num" aria-hidden="true">3</span>
+                <span class="ms-step-text">Watch what the server sent and kept</span>
+            </div>
+        </div>
+
+        <div class="ms-workbench">
+            <div class="ms-col">
+                @* ── The original page, in a browser window. ── *@
+                <div class="ms-browser">
+                    <div class="ms-chrome">
+                        <span class="ms-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                        <button type="button" class="ms-reload" title="Reload the page (HomeController.Index clears the session)" aria-label="Reload page" @onclick="ReloadPage">&#x21bb;</button>
+                        <span class="ms-url">https://localhost:7037/</span>
+                    </div>
+
+                    <div class="ms-viewport">
+                        <div class="ms-wrapper @(_sidebarToggled ? "ms-toggled" : "")">
+                            <nav class="ms-sidebar" aria-label="MediScribe">
+                                <span class="ms-sidebar-brand">MediScribe</span>
+                                <span class="ms-sidebar-header">Tools</span>
+                                <span class="ms-sidebar-link">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+                                    Scribe
+                                </span>
+                            </nav>
+
+                            <div class="ms-main">
+                                <div class="ms-navbar">
+                                    <button type="button" class="ms-hamburger" aria-label="Toggle sidebar" @onclick="() => _sidebarToggled = !_sidebarToggled"><span></span></button>
+                                </div>
+
+                                <div class="ms-content">
+                                    <div class="ms-chat-card">
+                                        <div class="ms-chat-box @(_lineBreaks ? "ms-pre" : "")" @ref="_chatEl" role="log" aria-live="polite" aria-label="Conversation">
+                                            @foreach (var b in _screen)
+                                            {
+                                                var lost = IsLost(b);
+                                                <div class="ms-msg @(lost ? "ms-msg-lost" : "")">
+                                                    <div class="ms-bubble @(b.Msg.IsSender ? "ms-bubble-user" : "ms-bubble-bot") @(b.Outcome == Outcome.Empty ? "ms-bubble-empty" : "")">
+                                                        <p>@foreach (var (text, mark) in Segments(b.Msg.Content, _highlight ? b.Invented : []))
+                                                            {
+                                                                if (mark) { <mark class="ms-invented" title="Never said by the doctor">@text</mark> }
+                                                                else { @text }
+                                                            }</p>
+                                                    </div>
+                                                    <p class="ms-time">@b.Msg.Timestamp.ToString("h:mm tt | MMM dd", CultureInfo.InvariantCulture)</p>
+                                                    @if (lost && _highlight)
+                                                    {
+                                                        <span class="ms-lost-tag">not in the session any more</span>
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <form class="ms-typing" @onsubmit="SubmitTyped" autocomplete="off">
+                                        <input class="ms-input" type="text" placeholder="Type a message" aria-label="Message" @bind="_input" @bind:event="oninput" autocomplete="off" />
+                                        <button type="submit" class="ms-send" aria-label="Send">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
+                                        </button>
+                                    </form>
+                                    @* The layout's "@RenderBody();" printed a stray semicolon under every page. *@
+                                    <span class="ms-stray" title="From @@RenderBody(); in _Layout.cshtml">;</span>
+                                </div>
+
+                                <footer class="ms-footer">
+                                    <span>Privacy</span><span>Terms</span>
+                                </footer>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="ms-col ms-side">
+                <section class="ms-panel ms-lines-panel" aria-labelledby="ms-lines-title">
+                    <header class="ms-panel-head">
+                        <h2 id="ms-lines-title">The doctor's lines</h2>
+                        @if (_scenario is not null)
+                        {
+                            <span class="ms-panel-sub">@_scenario.Name</span>
+                        }
+                    </header>
+                    <div class="ms-lines" role="group" aria-label="The doctor's lines">
+                        @if (_scenario is not null)
+                        {
+                            <p class="ms-lines-hint">@_scenario.Hint</p>
+                            @for (var i = 0; i < _scenario.Lines.Length; i++)
+                            {
+                                var index = i;
+                                var line = _scenario.Lines[i];
+                                <button type="button" class="ms-line @(_used.Contains(index) ? "used" : "")" disabled="@_used.Contains(index)"
+                                        title="@(line.Label is null ? "Send this line" : "Send the full text")" @onclick="() => SendLine(index)">@line.Chip</button>
+                            }
+                            @if (_scenario.Burst)
+                            {
+                                var n = _scenario.Lines.Length;
+                                <button type="button" class="ms-chip ms-burst" disabled="@(_used.Contains(n - 1) || _used.Contains(n - 2))" @onclick="SendBurst">Send the last two, 0.3 s apart</button>
+                            }
+                        }
+                        <p class="ms-lines-tip">
+                            Or type your own: the stand-in follows plain statements like "The patient is Tom Reyes, a 52-year-old
+                            male. He came in with a cough. I prescribed rest and fluids."
+                        </p>
+                    </div>
+                    @if (_explain is { } ex)
+                    {
+                        <p class="ms-explain ms-explain-@ex.Css" role="status">@ex.Text</p>
+                    }
+                    <div class="ms-toggles">
+                        <label><input type="checkbox" @bind="_lineBreaks" /> Show line breaks <span>(the original collapsed them)</span></label>
+                        <label><input type="checkbox" @bind="_highlight" /> Mark what the doctor never said</label>
+                    </div>
+                </section>
+
+                <section class="ms-panel ms-scenes-panel" aria-labelledby="ms-scenes-title">
+                    <header class="ms-panel-head">
+                        <h2 id="ms-scenes-title">Behind the scenes</h2>
+                    </header>
+
+                    @* The token budget: the single number that decided how long a conversation could last. *@
+                    @{
+                        var used = PromptTokens(_session);
+                        var over = used > PromptBudget;
+                    }
+                    <div class="ms-budget">
+                        <div class="ms-budget-top">
+                            <span class="ms-budget-title">Token budget</span>
+                            <span class="ms-panel-sub">@Model · @ContextTokens.ToString("N0") tokens in all</span>
+                        </div>
+                        <div class="ms-budget-bar" role="img" aria-label="@($"{used:N0} of {PromptBudget:N0} prompt tokens used; {MaxTokens:N0} reserved for the reply")">
+                            <span class="ms-budget-reserved" style="width:@Pct(MaxTokens)%"><span>max_tokens = @MaxTokens.ToString("N0")</span></span>
+                            <span class="ms-budget-used @(over ? "over" : "")" style="width:@Pct(Math.Min(used, ContextTokens))%"></span>
+                            <span class="ms-budget-line" style="left:@Pct(PromptBudget)%"></span>
+                        </div>
+                        <div class="ms-budget-legend">
+                            <span><i class="ms-key-used @(over ? "over" : "")"></i>Instructions + conversation: <b>@used.ToString("N0")</b> of <b>@PromptBudget.ToString("N0")</b></span>
+                            <span><i class="ms-key-reserved"></i>Reserved for every reply: <b>@MaxTokens.ToString("N0")</b></span>
+                        </div>
+                        @if (over)
+                        {
+                            <p class="ms-budget-note">
+                                <b>Over budget:</b> @($"every request now asks for {used + MaxTokens:N0} tokens of a {ContextTokens:N0}-token model and fails, and the conversation only grows. Only a reload starts over.")
+                            </p>
+                        }
+                    </div>
+
+                    <div class="ms-tabs ms-tabs-bar" role="tablist" aria-label="View">
+                        @foreach (var tab in Enum.GetValues<Tab>())
+                        {
+                            var t = tab;
+                            <button type="button" role="tab" aria-selected="@(_tab == t)" class="ms-tab @(_tab == t ? "active" : "")" @onclick="() => _tab = t">@TabName(t)</button>
+                        }
+                    </div>
+
+                    @switch (_tab)
+                    {
+                        case Tab.Log:
+                            <div class="ms-console" @ref="_consoleEl" role="log" aria-live="polite">
+                                @if (_log.Count == 0)
+                                {
+                                    <div class="ms-log ms-log-dim">Send a message to see what the original did with it.</div>
+                                    <div class="ms-log ms-log-dim">Each message was two requests: POST /Chat/SendUserMessage to store it, then GET /Chat/GetServerResponse, which sent the whole conversation to OpenAI as one user message:</div>
+                                    <pre class="ms-log-prompt">{personality and greeting}
+User: {message 1}
+Mediscribe: {reply 1}
+User: {message 2}
+…</pre>
+                                }
+                                @foreach (var line in _log)
+                                {
+                                    <div class="ms-log ms-log-@line.Kind">@line.Text</div>
+                                }
+                            </div>
+                            break;
+
+                        case Tab.Request:
+                            <p class="ms-tab-note">
+                                The body of the last request to <code>api.openai.com</code>, as System.Text.Json wrote it (indented here; it
+                                escapes <code>'</code> as <code>@("\\u0027")</code>). All of it went to OpenAI on every message.
+                                @if (_highlight) { <text>Highlighted: names that identify the patient and the doctor.</text> }
+                            </p>
+                            <pre class="ms-code" tabindex="0">@if (_lastRequest is null)
+                                {
+                                    <span class="ms-code-empty">No request yet.</span>
+                                }
+                                else
+                                {
+                                    @foreach (var (text, mark) in Segments(_lastRequest, _highlight ? Identifying() : []))
+                                    {
+                                        if (mark) { <mark class="ms-phi">@text</mark> }
+                                        else { @text }
+                                    }
+                                }</pre>
+                            break;
+
+                        case Tab.Session:
+                            <p class="ms-tab-note">
+                                <code>HttpContext.Session["Messages"]</code>: what the server remembers, and all the model ever sees. It lives
+                                in server memory, and <code>HomeController.Index</code> clears it on every page load.
+                            </p>
+                            <ol class="ms-session">
+                                @if (_session.Count == 0)
+                                {
+                                    <li class="ms-session-empty">Empty.</li>
+                                }
+                                @foreach (var m in _session)
+                                {
+                                    <li class="@(m.IsSender ? "user" : "bot")">
+                                        <span class="ms-session-role">@(m.IsSender ? "User" : "MediScribe")</span>
+                                        <span class="ms-session-text">@(m.Content.Length == 0 ? "\"\" (empty)" : Shorten(m.Content))</span>
+                                    </li>
+                                }
+                            </ol>
+                            @if (_screen.Any(IsLost))
+                            {
+                                <p class="ms-tab-note ms-warn-note">On screen, but overwritten in the session by a request that finished later:</p>
+                                <ol class="ms-session ms-session-lost">
+                                    @foreach (var b in _screen.Where(IsLost))
+                                    {
+                                        <li><span class="ms-session-role">@(b.Msg.IsSender ? "User" : "MediScribe")</span><span class="ms-session-text">@Shorten(b.Msg.Content)</span></li>
+                                    }
+                                </ol>
+                            }
+                            break;
+                    }
+
+                    @if (_requests > 0)
+                    {
+                        <div class="ms-totals">
+                            <span><b>@_requests</b> request@(_requests == 1 ? "" : "s")</span>
+                            <span><b>@_promptTotal.ToString("N0")</b> in / <b>@_completionTotal.ToString("N0")</b> out tokens</span>
+                            <span>≈ <b>@_secondsTotal.ToString("0")s</b> of waiting in 2023</span>
+                            <span><b>$@_costTotal.ToString("0.000")</b> at July 2023 prices</span>
+                        </div>
+                    }
+                </section>
+            </div>
+        </div>
+    </div>
+
+    @* ── Context: building on chat models in mid-2023. ── *@
+    <section class="ms-era" aria-labelledby="ms-era-title">
+        <h2 id="ms-era-title">Summer 2023: a chatbot before the patterns existed</h2>
+        <p class="ms-lede">
+            A doctor tells MediScribe about a visit, it asks for whatever's missing, then writes the medical record. I built it
+            in June and July 2023 on ASP.NET Core MVC and <code>gpt-3.5-turbo-16k</code>. Talk to it above, or try a scenario
+            to see where a 2023 chatbot like this went wrong.
+        </p>
+        <p>
+            I started MediScribe on June 5, 2023 and connected its chat to OpenAI's API on July 16–18. The idea, a scribe that
+            turns a doctor's account of a visit into a medical record, has since become a product category. The code is a
+            snapshot of how many of us first built on chat models: instructions in a string, the whole conversation pasted
+            after them, and whatever came back shown as the answer. It never went past a pilot in a single hospital.
+        </p>
+        <p>
+            The Chat Completions API already took a list of messages with roles (<em>system</em>, <em>user</em>,
+            <em>assistant</em>), but MediScribe flattened everything into one user message with "User:" and "Mediscribe:"
+            labels. Each scenario above traces back to a line in <code>ChatController.cs</code>.
+        </p>
+
+        <ol class="ms-timeline">
+            <li><span class="ms-when">Nov 30, 2022</span><span class="ms-what">ChatGPT launches.</span></li>
+            <li><span class="ms-when">Mar 1, 2023</span><span class="ms-what">The Chat Completions API opens: messages with system, user and assistant roles; <code>gpt-3.5-turbo</code> at $0.002 per 1K tokens.</span></li>
+            <li class="ms-timeline-me"><span class="ms-when">Jun 5–6, 2023</span><span class="ms-what">MediScribe's first commit, then the AdminKit dashboard theme.</span></li>
+            <li><span class="ms-when">Jun 13, 2023</span><span class="ms-what"><code>gpt-3.5-turbo-16k</code> (16K context, $0.003 in / $0.004 out per 1K tokens) and function calling.</span></li>
+            <li class="ms-timeline-me"><span class="ms-when">Jul 16–18, 2023</span><span class="ms-what">The chat UI and the API call: two requests per message, the whole conversation in one string, <code>max_tokens = 12288</code>.</span></li>
+            <li><span class="ms-when">Nov 6, 2023</span><span class="ms-what">JSON mode, and GPT-4 Turbo with a 128K context.</span></li>
+            <li><span class="ms-when">Aug 6, 2024</span><span class="ms-what">Structured Outputs: replies guaranteed to match a JSON schema.</span></li>
+        </ol>
+
+        <div class="ms-compare-wrap">
+            <table class="ms-compare">
+                <caption>The same job, then and now</caption>
+                <thead>
+                    <tr><th scope="col"></th><th scope="col">MediScribe (2023)</th><th scope="col">A clinical documentation tool today</th></tr>
+                </thead>
+                <tbody>
+                    <tr><th scope="row">The conversation</th><td>One user message holding the whole transcript as "User:" and "Mediscribe:" text. The model could write both sides.</td><td>Separate system, user and assistant messages. The model only writes its own turn.</td></tr>
+                    <tr><th scope="row">The record</th><td>Free text in a chat bubble, copied out by hand.</td><td>Structured output checked against a schema and mapped into the EHR, often as FHIR resources.</td></tr>
+                    <tr><th scope="row">Missing details</th><td>The prompt asked the model to ask. Told otherwise, it invented them.</td><td>Required fields are checked in code. Blanks stay blank, and each value links back to what was said.</td></tr>
+                    <tr><th scope="row">Errors</th><td>An empty string, shown as an empty bubble.</td><td>Retries, a visible error, and the conversation kept.</td></tr>
+                    <tr><th scope="row">Long conversations</th><td><code>max_tokens</code> of 12,288 left 4,097 tokens for everything else. Past that, every message failed.</td><td>Token budgets are counted, replies are sized to the job, long input is summarized, and context windows run past 100K tokens.</td></tr>
+                    <tr><th scope="row">Waiting</th><td>A blocking <code>.Result</code>, no typing indicator, and Send never disabled.</td><td>Streamed replies, one request at a time per conversation.</td></tr>
+                    <tr><th scope="row">Patient data</th><td>Sent as-is to a third-party API.</td><td>A Business Associate Agreement, zero data retention, access controls and audit logs.</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3>What I'd change, in hindsight</h3>
+        <ul class="ms-lessons">
+            <li>Use the roles: instructions in a system message, then the real user and assistant turns.</li>
+            <li>Size <code>max_tokens</code> to the reply (a record needs about 1,000 tokens, not 12,288) and count tokens before sending.</li>
+            <li>Check the status code and show the error. Never store <code>""</code> as a reply.</li>
+            <li>Ask for the record as JSON against a schema, check the required fields in code, and never let the model fill a blank.</li>
+            <li>Disable Send while a reply is pending, stream the answer, and stop clearing the session in <code>Home/Index</code>.</li>
+            <li>Render replies with their line breaks (<code>white-space: pre-wrap</code>, or Markdown).</li>
+            <li>No real patient data without a BAA, and de-identify whatever can be.</li>
+        </ul>
+        <p class="ms-footnote">
+            MediScribe's replies in this demo come from a hand-written stand-in for the model. It pulls details out of what you
+            type by pattern matching, so it gives the same answer every time and can miss phrasing a real model would follow.
+            The prompt, the request, the limits, the error text and the controller's handling are the original's. Prices are
+            July 2023's, and token counts use the usual four-characters-per-token estimate. Every patient is fictional.
+        </p>
+    </section>
+</div>
+
+@code {
+    private enum Tab { Log, Request, Session }
+
+    private static string TabName(Tab t) => t switch { Tab.Log => "Requests", Tab.Request => "Last request", _ => "Session" };
+
+    /// <summary>One bubble on screen, as jQuery appended it.</summary>
+    private sealed record Bubble(Message Msg, bool IsGreeting = false, Outcome? Outcome = null, IReadOnlyList<string>? InventedList = null)
+    {
+        public IReadOnlyList<string> Invented => InventedList ?? [];
+    }
+
+    private readonly List<Bubble> _screen = [];
+    private List<Message> _session = [];
+    private readonly List<LogLine> _log = [];
+    private readonly HashSet<int> _used = [];
+    private Scenarios.Scenario? _scenario = Scenarios.All[0];
+
+    private string _input = "";
+    private bool _sidebarToggled;
+    private bool _lineBreaks;
+    private bool _highlight = true;
+    private Tab _tab = Tab.Log;
+    private string? _lastRequest;
+    private (string Css, string Text)? _explain;
+
+    private int _requests, _promptTotal, _completionTotal;
+    private decimal _costTotal;
+    private double _secondsTotal;
+
+    /// <summary>Bumped on every page reload: replies to an older page are saved but never shown.</summary>
+    private int _pageLoad;
+
+    private CancellationTokenSource _cts = new();
+    private ElementReference _chatEl, _consoleEl;
+    private bool _scroll;
+
+    protected override void OnInitialized() => LoadPage();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_scroll || firstRender)
+        {
+            _scroll = false;
+            await JS.InvokeVoidAsync("MediScribe.scrollToEnd", _chatEl, _consoleEl);
+        }
+    }
+
+    /// <summary>HomeController.Index: clears the session and renders only the greeting.</summary>
+    private void LoadPage()
+    {
+        _pageLoad++;
+        _session = [];
+        _screen.Clear();
+        _screen.Add(new(new Message(Greeting, DateTime.Now, false), IsGreeting: true));
+    }
+
+    private bool IsLost(Bubble b) => !b.IsGreeting && !_session.Any(m => ReferenceEquals(m, b.Msg));
+
+    // ── Sending ──
+
+    private async Task SubmitTyped()
+    {
+        var text = _input;
+        _input = "";
+        await Send(text);
+    }
+
+    private async Task SendLine(int index)
+    {
+        if (_scenario is null) return;
+        _used.Add(index);
+        await Send(_scenario.Lines[index].Text);
+    }
+
+    /// <summary>Two sends in quick succession, as a doctor double-tapping through would.</summary>
+    private async Task SendBurst()
+    {
+        if (_scenario is null) return;
+        var n = _scenario.Lines.Length;
+        var first = SendLine(n - 2);
+        await Task.Delay(300);
+        await SendLine(n - 1);
+        await first;
+    }
+
+    /// <summary>The page's submit handler: two AJAX calls, nothing disabled while they run.</summary>
+    private async Task Send(string text)
+    {
+        var token = _cts.Token;
+        var page = _pageLoad;
+
+        // POST /Chat/SendUserMessage: load the session, add the message, save it.
+        var userMsg = new Message("User: " + text, DateTime.Now, true);
+        _session = [.. _session, userMsg];
+        _screen.Add(new(userMsg));
+        _log.Add(new("head", $"POST /Chat/SendUserMessage  content=\"{Shorten(text, 60)}\""));
+        _log.Add(new("write", $"Session: {_session.Count} message{(_session.Count == 1 ? "" : "s")}."));
+        _scroll = true;
+        StateHasChanged();
+
+        try
+        {
+            await Task.Delay(150, token);
+
+            // GET /Chat/GetServerResponse: load the session, call OpenAI (blocking), append, save.
+            var snapshot = new List<Message>(_session);
+            var result = Respond(snapshot);
+            _lastRequest = result.RequestJson;
+            _log.Add(new("head", $"GET /Chat/GetServerResponse  (session loaded: {snapshot.Count} messages)"));
+            _log.Add(result.Log[0]);
+            _scroll = true;
+            StateHasChanged();
+
+            // Compress the real wait into a short pause that still shows which calls were slow.
+            await Task.Delay(Math.Clamp((int)(result.Seconds * 1000), 900, 4000), token);
+
+            var reply = new Message(result.Reply, DateTime.Now, false);
+            snapshot.Add(reply);
+            var lost = _session.Where(m => !snapshot.Any(s => ReferenceEquals(s, m))).ToList();
+            _session = snapshot;
+
+            foreach (var line in result.Log.Skip(1)) _log.Add(line);
+            if (lost.Count > 0)
+                _log.Add(new("warn", $"This request saved its own copy of the session over the current one: {lost.Count} message{(lost.Count == 1 ? "" : "s")} stored by another request in the meantime {(lost.Count == 1 ? "is" : "are")} gone."));
+
+            _requests++;
+            _promptTotal += result.PromptTokens;
+            _completionTotal += result.CompletionTokens;
+            _costTotal += result.Cost;
+            _secondsTotal += result.Seconds;
+
+            if (page != _pageLoad)
+            {
+                _log.Add(new("warn", "The page was reloaded while this request ran: the reply went into the cleared session, and nobody saw it."));
+            }
+            else
+            {
+                _screen.Add(new(reply, Outcome: result.Outcome, InventedList: result.Invented));
+                _explain = lost.Count > 0 ? Explain(null, lost.Count) : Explain(result.Outcome, 0) ?? _explain;
+            }
+            _scroll = true;
+            StateHasChanged();
+        }
+        catch (OperationCanceledException)
+        {
+            // Reset demo: drop anything still in flight.
+        }
+    }
+
+    private static (string, string)? Explain(Outcome? outcome, int lost) => outcome switch
+    {
+        null => ("warn", $"The page doesn't stop you sending while a reply is pending. Two requests each loaded the session, and the one that finished last saved its own copy over the other's: the server has forgotten {lost} message{(lost == 1 ? "" : "s")} still on screen, and the model will never see {(lost == 1 ? "it" : "them")} again. See the Session tab."),
+        Outcome.Record => ("ok", "MediScribe wrote the record as plain text in a chat bubble. There was no save, export or structured copy: the doctor would copy it out by hand. Tick \"Show line breaks\" to see it as the model wrote it, not as the original's <p> tag showed it."),
+        Outcome.Invented => ("bad", "The prompt said to ask for missing details, but the doctor said to fill them in, and the model did: age, gender, vital signs, allergies and a prescription with a dose, none of which anyone mentioned. \"No known drug allergies\" that nobody checked is a dangerous thing to put in a medical record."),
+        Outcome.BothSides => ("bad", "The conversation went to the model as one block of text with \"User:\" and \"Mediscribe:\" labels, so nothing marked where its turn ended. Given a one-word \"Yes.\", it carried on the script and wrote the doctor's next line itself, a penicillin allergy that contradicts the doctor. That line is now in the session like anything the doctor typed."),
+        Outcome.Empty => ("bad", $"With max_tokens at {MaxTokens:N0} on a {ContextTokens:N0}-token model, only {PromptBudget:N0} tokens were left for the instructions and the whole conversation. Past that, every request fails with 400, CallOpenAI() returns an empty string, and MediScribe shows an empty bubble. Every later message fails too, because the conversation only grows. Use the reload button to start over."),
+        _ => null,
+    };
+
+    // ── Page and demo controls ──
+
+    private void ReloadPage()
+    {
+        _log.Add(new("head", "GET /  →  HomeController.Index(): HttpContext.Session.Clear()"));
+        _log.Add(new("write", "Session: 0 messages. The conversation is gone."));
+        LoadPage();
+        _used.Clear();
+        _explain = null;
+        _scroll = true;
+    }
+
+    private void StartScenario(Scenarios.Scenario s)
+    {
+        ResetDemo();
+        _scenario = s;
+    }
+
+    private void ResetDemo()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+        _cts = new();
+        LoadPage();
+        _log.Clear();
+        _used.Clear();
+        _input = "";
+        _explain = null;
+        _lastRequest = null;
+        _requests = _promptTotal = _completionTotal = 0;
+        _costTotal = 0;
+        _secondsTotal = 0;
+        _scroll = true;
+    }
+
+    // ── Helpers ──
+
+    private IEnumerable<string> Identifying() =>
+        Scribe.Extract(_session.Where(m => m.IsSender).Select(m => m.Content.StartsWith("User: ") ? m.Content[6..] : m.Content).ToList())
+              .Identifying();
+
+    /// <summary>Splits text into runs, marking every occurrence of any of the terms.</summary>
+    private static List<(string Text, bool Mark)> Segments(string text, IEnumerable<string> terms)
+    {
+        var list = terms.Where(t => !string.IsNullOrEmpty(t)).Distinct().OrderByDescending(t => t.Length).ToList();
+        var result = new List<(string, bool)>();
+        if (list.Count == 0) { result.Add((text, false)); return result; }
+
+        var pos = 0;
+        while (pos < text.Length)
+        {
+            var best = -1;
+            var bestLen = 0;
+            foreach (var t in list)
+            {
+                var i = text.IndexOf(t, pos, StringComparison.Ordinal);
+                if (i >= 0 && (best < 0 || i < best)) { best = i; bestLen = t.Length; }
+            }
+            if (best < 0) break;
+            if (best > pos) result.Add((text[pos..best], false));
+            result.Add((text.Substring(best, bestLen), true));
+            pos = best + bestLen;
+        }
+        if (pos < text.Length) result.Add((text[pos..], false));
+        return result;
+    }
+
+    private static string Pct(int tokens) => (tokens * 100.0 / ContextTokens).ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string Shorten(string s, int max = 140)
+    {
+        s = s.Replace('\n', ' ');
+        return s.Length <= max ? s : s[..max] + "…";
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

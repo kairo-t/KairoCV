@@ -1,0 +1,53 @@
+name: PR Build
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# Cancel superseded runs for the same PR so only the latest commit is tested.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+
+    - name: Restore dependencies
+      run: dotnet restore
+
+    - name: Build
+      run: dotnet build KanadraCV.sln --no-restore --configuration Release
+
+    - name: Test (.NET)
+      run: dotnet test KanadraCV.sln --no-build --configuration Release
+
+    - name: Test (JS)
+      shell: bash
+      run: |
+        if [ -f package.json ]; then
+          echo "Root package.json found - running JS tests."
+          npm ci
+          npm test
+        else
+          echo "No root package.json found - skipping JS tests."
+        fi
+
+    # Drift guard: the chatbot context files are generated from
+    # wwwroot/data/*.json — fail the PR if someone edited the JSON (or the
+    # context files by hand) without re-running the generator.
+    - name: Check chatbot context is in sync
+      run: |
+        python3 scripts/gen_context.py
+        git diff --exit-code -- ChatLambda/context/

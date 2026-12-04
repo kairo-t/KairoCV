@@ -1,0 +1,43 @@
+@inherits LayoutComponentBase
+@layout MainLayout
+@* Hosts the LoanFlow demo inside the portfolio's own layout: the site nav and
+   chatbot stay put, and the demo app renders in a framed "window" (.lf-app).
+   Every demo style is scoped under .lf-app (wwwroot/css/LoanFlowDemo.css), so the
+   demo cannot restyle the portfolio and vice versa. *@
+
+<HeadContent>
+    @* Icon font is only needed by this demo, so it is only linked while a demo page is mounted. *@
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+</HeadContent>
+
+<div class="lf-stage">
+    <div class="lf-stage-head">
+        <a class="lf-back" href="demos">&larr; All demos</a>
+        <span class="lf-stage-title">LoanFlow: a loan operations desk</span>
+        <span class="lf-stage-note">Fictional data · runs entirely in your browser · reload to reset</span>
+    </div>
+
+    <div class="lf-app">
+        <LoanFlowSidebar />
+
+        <div class="lf-main-column">
+            <header class="lf-topbar">
+                <div class="lf-topbar-left">
+                    <span class="lf-demo-badge">DEMO</span>
+                    <span class="lf-topbar-tagline">Fictional data · A UI recreation, not a production system</span>
+                </div>
+                <div class="lf-user-chip">
+                    <span class="lf-user-avatar">DU</span>
+                    <span>
+                        <span class="lf-user-name">Demo User</span>
+                        <span class="lf-user-role">Administrator</span>
+                    </span>
+                </div>
+            </header>
+
+            <div class="lf-content">
+                @Body
+            </div>
+        </div>
+    </div>
+</div>

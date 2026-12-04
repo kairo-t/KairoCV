@@ -1,0 +1,51 @@
+@inject LabelDataService Data
+@* FrmCambios: every product whose price changed since a date and time becomes a label.
+   The start date defaults to the day of the last run, which the original kept in its settings. *@
+
+<MdnDialog Title="Find price changes" Width="330" OnAccept="Accept" OnCancel="() => OnClose.InvokeAsync(null)">
+    <div class="mdn-form">
+        <label for="mdn-chg-date">Start date:</label>
+        <input id="mdn-chg-date" class="mdn-input" type="date" @bind="_date" @bind:format="yyyy-MM-dd" @bind:event="oninput" />
+
+        <label for="mdn-chg-format">Format:</label>
+        <select id="mdn-chg-format" class="mdn-input" @bind="_format">
+            @foreach (var format in Enum.GetValues<LabelFormat>())
+            {
+                <option value="@format">@LabelDataService.FormatName(format)</option>
+            }
+        </select>
+
+        <label for="mdn-chg-time">Time:</label>
+        <input id="mdn-chg-time" class="mdn-input" type="time" @bind="_time" @bind:event="oninput" />
+    </div>
+</MdnDialog>
+
+@code {
+    private DateTime? _date;
+    private TimeOnly? _time = TimeOnly.MinValue;
+    private LabelFormat _format = LabelFormat.Small;
+
+    [CascadingParameter] public MessageBoxState Messages { get; set; } = default!;
+
+    /// <summary>The labels found, or null when cancelled.</summary>
+    [Parameter] public EventCallback<List<LabelRow>?> OnClose { get; set; }
+
+    protected override void OnInitialized() => _date = Data.LastPriceCheck;
+
+    private async Task Accept()
+    {
+        if (_date is null || _time is null)
+        {
+            await Messages.ShowAsync("Incorrect information. Check your details.");
+            return;
+        }
+
+        var since = _date.Value.Date + _time.Value.ToTimeSpan();
+        var rows = Data.PriceChangesSince(since)
+            .Select(p => new LabelRow { Product = p, Format = _format, Quantity = 1 })
+            .ToList();
+        await Messages.ShowAsync($"Added {rows.Count} labels to the list.", "Success");
+        Data.LastPriceCheck = DateTime.Today;
+        await OnClose.InvokeAsync(rows);
+    }
+}

@@ -1,0 +1,1319 @@
+@page "/demos/applyraven"
+@implements IDisposable
+@* Apply Raven (applyraven.com, project name Huginn): a job-application assistant that scores postings against
+   your experience, asks about the gaps, writes a tailored CV and checks every line against your profile.
+   This page recreates its signed-in app (sidebar, feed, applications, the application page's four steps)
+   on a fictional candidate, with a deterministic stand-in for the LLM (Engine.cs), and adds a panel showing
+   what the truth check matched each line against. Every style is scoped under ar- classes
+   (wwwroot/css/ApplyRavenDemo.css). *@
+
+<PageTitle>Apply Raven Demo - tailored, truth-checked job applications</PageTitle>
+
+<div class="ar-page">
+    <div class="ar-stage">
+        <div class="ar-stage-head">
+            <a class="ar-pill" href="demos"><span aria-hidden="true">&larr;</span> All demos</a>
+            <div class="ar-stage-heading">
+                <h1 class="ar-stage-title">Apply Raven <span class="ar-stage-subtitle">Tailored, truth-checked job applications</span></h1>
+                <span class="ar-stage-note">Stand-in model · fictional candidate and jobs · runs entirely in your browser</span>
+            </div>
+            <div class="ar-stage-actions">
+                <a class="ar-pill ar-pill-live" href="@LiveSite" target="_blank" rel="noopener">Visit applyraven.com <span aria-hidden="true">&#x2197;</span></a>
+                <button type="button" class="ar-pill" @onclick="ResetDemo"><span aria-hidden="true">&#x21ba;</span> Reset demo</button>
+            </div>
+        </div>
+
+        <div class="ar-stage-tips">
+            <div class="ar-step"><span class="ar-step-num" aria-hidden="true">1</span><span>Save a job from <button type="button" class="ar-tip-link" @onclick="() => Go(View.Feed)">Find jobs</button></span></div>
+            <div class="ar-step"><span class="ar-step-num" aria-hidden="true">2</span><span>Answer or dismiss the gap questions</span></div>
+            <div class="ar-step"><span class="ar-step-num" aria-hidden="true">3</span><span>Generate the CV and fix what the truth check flags</span></div>
+        </div>
+
+        <div class="ar-workbench">
+            @* ── The app, in a browser window. ── *@
+            <div class="ar-browser">
+                <div class="ar-chrome">
+                    <span class="ar-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                    <span class="ar-url"><span class="ar-url-lock" aria-hidden="true">&#x1F512;</span>applyraven.com/@Path</span>
+                </div>
+
+                <div class="ar-app @(_dark ? "ar-dark" : "")">
+                    <aside class="ar-sidebar">
+                        <button type="button" class="ar-brand" @onclick="() => Go(View.Home)">
+                            <span class="ar-brand-logo" aria-hidden="true"></span>
+                            <span class="ar-wordmark">Apply Raven</span>
+                        </button>
+                        <nav class="ar-nav" aria-label="Apply Raven">
+                            @NavLink(View.Home, "Home", 0)
+                            @NavLink(View.Feed, "Find jobs", 0)
+                            @NavLink(View.Applications, "Applications", 0)
+                            @NavLink(View.Questions, "Questions", OpenQuestionCount)
+                            @NavLink(View.Profile, "Profile", 0)
+                        </nav>
+                        <div class="ar-nav-footer">
+                            <div class="ar-nav-user" title="@_engine.Profile.Email">@_engine.Profile.Email</div>
+                            <div class="ar-nav-footer-row">
+                                <button type="button" class="ar-nav-btn" @onclick="() => _dark = !_dark"
+                                        title="@(_dark ? "Switch to light mode" : "Switch to dark mode")"
+                                        aria-label="@(_dark ? "Switch to light mode" : "Switch to dark mode")">@(_dark ? "☀️" : "🌙")</button>
+                                <button type="button" class="ar-nav-btn" disabled title="Not in the demo">Log out</button>
+                            </div>
+                        </div>
+                    </aside>
+
+                    <div class="ar-content">
+                        @switch (_view)
+                        {
+                            case View.Home: @HomeView break;
+                            case View.Feed: @FeedView break;
+                            case View.Applications: @ApplicationsView break;
+                            case View.Questions: @QuestionsView break;
+                            case View.Profile: @ProfileView break;
+                            case View.Vacancy when _current is not null: @VacancyView(_current) break;
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @* ── What the app doesn't show: the score breakdown and the truth check's evidence. ── *@
+            <aside class="ar-inspector" aria-label="Under the hood">
+                @Inspector
+            </aside>
+        </div>
+    </div>
+
+    <section class="ar-about" aria-labelledby="ar-about-title">
+        <h2 id="ar-about-title">About Apply Raven</h2>
+        <p class="ar-lede">
+            Apply Raven is a job-application assistant I built and run at <a href="@LiveSite" target="_blank" rel="noopener">applyraven.com</a>.
+            Tailoring a CV for each job takes 30 to 60 minutes, and asking a model to do it fast produces a CV with
+            things you never did in it. Apply Raven treats your resume as a fact bank: it scores each posting against it,
+            asks about the gaps instead of guessing, and checks every line of the CV it writes against what you actually
+            told it before you download anything.
+        </p>
+        <div class="ar-about-grid">
+            <div class="ar-about-card">
+                <h3>What this demo replays</h3>
+                <ul>
+                    <li><strong>Fit scoring.</strong> Requirements read out of the posting, weighted, and matched against the profile. Five tiers from Poor fit to Perfect candidate.</li>
+                    <li><strong>Gap questions.</strong> One per uncovered requirement. A yes becomes a fact in the profile, so every other application that needed it rescores.</li>
+                    <li><strong>The truth check.</strong> Each line is classed as backed, not fully confirmed, unsupported or contradicting your data, with the real app's wording. Plausible lines turn into yes/no questions.</li>
+                </ul>
+            </div>
+            <div class="ar-about-card">
+                <h3>What the real one does as well</h3>
+                <ul>
+                    <li>Imports postings by URL from LinkedIn, Indeed, Greenhouse and Lever with headless Chrome, and falls back to a generic scrape plus LLM extraction.</li>
+                    <li>Keeps one job feed fresh from Adzuna, Jooble, Greenhouse, Lever and Ashby with a background job, de-duplicated by URL.</li>
+                    <li>Renders the CV as a PDF, tracks each application's status, and on supported boards can apply for you.</li>
+                </ul>
+            </div>
+            <div class="ar-about-card">
+                <h3>How it's built</h3>
+                <ul>
+                    <li>C# and .NET: an ASP.NET Core API and a Blazor WebAssembly front end served by one process, with SignalR for live updates.</li>
+                    <li>SQLite, with scheduled backups synced off the server.</li>
+                    <li>Runs on OpenAI or a free local model through Ollama, with an optional separate classifier for the truth check.</li>
+                    <li>Docker Compose behind Caddy on AWS, deployed from GitHub Actions through ECR and SSM.</li>
+                </ul>
+            </div>
+        </div>
+        <p class="ar-about-cta">
+            <a class="ar-pill ar-pill-live" href="@LiveSite" target="_blank" rel="noopener">Try the real thing at applyraven.com <span aria-hidden="true">&#x2197;</span></a>
+        </p>
+    </section>
+</div>
+
+@if (_preview is not null)
+{
+    @CvPreview(_preview)
+}
+
+@code {
+    private const string LiveSite = "https://applyraven.com";
+
+    private enum View { Home, Feed, Applications, Questions, Profile, Vacancy }
+
+    private Engine _engine = new();
+    private View _view = View.Home;
+    private Vacancy? _current;
+    private bool _dark;
+    private CancellationTokenSource _cts = new();
+
+    private string Path => _view switch
+    {
+        View.Home => "dashboard",
+        View.Feed => "feed",
+        View.Applications => "positions",
+        View.Questions => "answers",
+        View.Profile => "profile",
+        View.Vacancy => $"vacancy/{_current?.Posting.Id}",
+        _ => "",
+    };
+
+    private int OpenQuestionCount => _engine.OpenQuestions().Count();
+
+    private void Go(View view, Vacancy? vacancy = null)
+    {
+        _view = view;
+        _current = vacancy;
+        _note = null;
+        _showFit = false;
+        _showRegen = false;
+        CancelEdit();
+    }
+
+    private void Open(Vacancy v) => Go(View.Vacancy, v);
+
+    private void ResetDemo()
+    {
+        _cts.Cancel();
+        _cts = new CancellationTokenSource();
+        _engine = new Engine();
+        _generating = null;
+        _analysing.Clear();
+        _preview = null;
+        _search = "";
+        _remoteOnly = false;
+        _importUrl = "";
+        _importError = null;
+        _appFilter = "all";
+        Go(View.Home);
+    }
+
+    public void Dispose() => _cts.Cancel();
+
+    private RenderFragment NavLink(View view, string label, int badge) =>
+        @<button type="button" class="ar-nav-link @(_view == view || (view == View.Applications && _view == View.Vacancy) ? "active" : "")"
+                 aria-current="@(_view == view ? "page" : null)" @onclick="() => Go(view)">
+            @label
+            @if (badge > 0)
+            {
+                <span class="ar-badge ar-badge-danger ar-nav-badge" title="@badge pending">@badge</span>
+            }
+        </button>;
+
+    // ── Shared bits ─────────────────────────────────────────────────────────────────
+
+    private string? _note;
+
+    private static string StatusLabel(AppStatus s) => s switch
+    {
+        AppStatus.None => "Not applied",
+        AppStatus.Rejected => "Closed",
+        _ => s.ToString(),
+    };
+
+    private static string StatusTone(AppStatus s) => s switch
+    {
+        AppStatus.Applied => "primary",
+        AppStatus.Interviewing => "info",
+        AppStatus.Offer => "success",
+        AppStatus.Rejected => "secondary",
+        _ => "light",
+    };
+
+    private static string Ago(DateTime t)
+    {
+        var d = (DateTime.Now - t).TotalDays;
+        return d < 1 ? "today" : d < 2 ? "yesterday" : $"{(int)d} days ago";
+    }
+
+    private static string Plural(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
+
+    private RenderFragment FitBadge(int score) =>
+        @<span class="ar-fit ar-fit-@FitTier.Tone(score)" title="@FitTier.Label(score): @FitTier.Meaning(score)">@FitTier.Label(score)</span>;
+
+    private RenderFragment Tick(bool done) =>
+        @<span class="ar-tick @(done ? "done" : "")"><span class="ar-sr">@(done ? "Done: " : "Not done: ")</span>@(done ? "✓" : "")</span>;
+}
+
+@* ════════════════════════════════════════ Home ════════════════════════════════════════ *@
+@code {
+    private RenderFragment HomeView => __builder =>
+    {
+        var hasApp = _engine.Vacancies.Count > 0;
+        var hasCv = _engine.Vacancies.Any(v => v.Cv is not null);
+        var steps = new[] { true, true, hasApp, hasCv };
+        var attention = _engine.Vacancies
+            .SelectMany(v => new[]
+            {
+                (v, Kind: "Questions", Count: v.Questions.Count(q => !q.IsClaimCheck)),
+                (v, Kind: "Flags", Count: v.FlaggedSections),
+            })
+            .Where(x => x.Count > 0 && !x.v.Processing)
+            .ToList();
+        var claimChecks = _engine.OpenQuestions().Count(x => x.Question.IsClaimCheck);
+
+        <h3 class="ar-h3">Home</h3>
+
+        @if (steps.Any(s => !s))
+        {
+            <section class="ar-card">
+                <div class="ar-card-head">
+                    <h5>Getting started</h5>
+                    <span class="ar-muted ar-small">@steps.Count(s => s) of 4 done</span>
+                </div>
+                <p class="ar-muted ar-small">A few quick steps and Apply Raven can start tailoring CVs for you.</p>
+                <ol class="ar-dash-steps">
+                    <li>@Tick(true)<span><button type="button" class="ar-link" @onclick="() => Go(View.Profile)">Upload your resume</button> — it becomes the fact bank your CVs are built from.</span></li>
+                    <li>@Tick(true)<span><button type="button" class="ar-link" @onclick="() => Go(View.Profile)">Add your contact details</button> — used to fill in application forms.</span></li>
+                    <li>@Tick(hasApp)<span><button type="button" class="ar-link" @onclick="() => Go(View.Feed)">Find a job</button> in the feed, or <button type="button" class="ar-link" @onclick="() => Go(View.Applications)">import one by URL</button>.</span></li>
+                    <li>@Tick(hasCv)<span>Generate your first CV — open an application and choose Generate CV.</span></li>
+                </ol>
+            </section>
+        }
+
+        @if (hasApp)
+        {
+            <section class="ar-card">
+                <h5>Needs your attention</h5>
+                @if (attention.Count == 0 && claimChecks == 0)
+                {
+                    <div class="ar-allclear">
+                        <strong>You're all caught up.</strong>
+                        <span class="ar-muted"> Nothing is waiting on you right now. <button type="button" class="ar-link" @onclick="() => Go(View.Feed)">Find more jobs</button> to keep the momentum going.</span>
+                    </div>
+                }
+                else
+                {
+                    <ul class="ar-attention">
+                        @foreach (var (v, kind, count) in attention)
+                        {
+                            <li>
+                                <button type="button" class="ar-attention-item" @onclick="() => Open(v)">
+                                    <span>
+                                        @if (kind == "Questions")
+                                        {
+                                            <text>@Plural(count, "question") blocking the CV for <strong>@v.Posting.Title</strong></text>
+                                        }
+                                        else
+                                        {
+                                            <text>@Plural(count, "flagged section") in your CV for <strong>@v.Posting.Title</strong></text>
+                                        }
+                                        <span class="ar-muted"> at @v.Posting.Company</span>
+                                    </span>
+                                    <span class="ar-attention-action">@(kind == "Questions" ? "Answer" : "Review") <span aria-hidden="true">→</span></span>
+                                </button>
+                            </li>
+                        }
+                        @if (claimChecks > 0)
+                        {
+                            <li>
+                                <button type="button" class="ar-attention-item" @onclick="() => Go(View.Questions)">
+                                    <span>@Plural(claimChecks, "CV line") awaiting your confirmation</span>
+                                    <span class="ar-attention-action">Review <span aria-hidden="true">→</span></span>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            <section class="ar-section">
+                <div class="ar-card-head">
+                    <h5>Pipeline</h5>
+                    <button type="button" class="ar-link ar-small" @onclick="() => Go(View.Applications)">All applications</button>
+                </div>
+                <div class="ar-pipeline">
+                    @foreach (var tab in Tabs.Skip(1))
+                    {
+                        <button type="button" class="ar-stage-tile" @onclick="() => { _appFilter = tab.Key; Go(View.Applications); }">
+                            <span class="ar-stage-count">@_engine.Vacancies.Count(v => !v.Processing && v.Status == tab.Status)</span>
+                            <span class="ar-stage-label">@tab.Label</span>
+                        </button>
+                    }
+                </div>
+            </section>
+        }
+    };
+}
+
+@* ════════════════════════════════════════ Find jobs ════════════════════════════════════════ *@
+@code {
+    private string _search = "";
+    private bool _remoteOnly;
+    private Posting? _expanded;
+    private readonly HashSet<Posting> _analysing = [];
+
+    private IEnumerable<Posting> FeedJobs => _engine.Postings
+        .Where(p => !_remoteOnly || p.Remote)
+        .Where(p => _search.Trim().Length == 0
+                    || $"{p.Title} {p.Company} {p.Description}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private RenderFragment FeedView => __builder =>
+    {
+        var jobs = FeedJobs.ToList();
+
+        <h3 class="ar-h3">Find jobs</h3>
+        <p class="ar-muted ar-small">
+            One feed from Adzuna, Jooble and employer boards on Greenhouse, Lever and Ashby, de-duplicated by posting URL.
+            Each job is scored against your profile.
+        </p>
+
+        <div class="ar-feed-search">
+            <input class="ar-input" type="search" placeholder="Keywords, e.g. .NET, Blazor, logistics" aria-label="Search the feed"
+                   value="@_search" @oninput="e => _search = e.Value?.ToString() ?? string.Empty" />
+            <label class="ar-check"><input type="checkbox" checked="@_remoteOnly" @onchange="e => _remoteOnly = e.Value is true" /> Remote only</label>
+        </div>
+        <div class="ar-muted ar-small ar-feed-count">@Plural(jobs.Count, "job") · sorted by newest</div>
+
+        @if (jobs.Count == 0)
+        {
+            <div class="ar-card ar-muted">No jobs match. Try fewer keywords.</div>
+        }
+
+        @foreach (var p in jobs)
+        {
+            var score = _engine.Score(p);
+            var saved = _engine.Find(p);
+            <article class="ar-feed-card">
+                <div class="ar-feed-main">
+                    <h4 class="ar-feed-title"><button type="button" @onclick="() => _expanded = _expanded == p ? null : p">@p.Title</button></h4>
+                    <div class="ar-feed-company"><strong>@p.Company</strong><span class="ar-muted"> · @p.Location</span></div>
+                    <div class="ar-feed-meta">
+                        <span>@p.Salary</span><span>@p.Posted</span><span>via @p.Source</span>
+                        @if (p.Remote) { <span class="ar-chip-remote">Remote</span> }
+                    </div>
+                    <div class="ar-feed-fit">@FitBadge(score)</div>
+                    <div class="ar-skills">
+                        @foreach (var r in _engine.Matched(p).Take(4))
+                        {
+                            <span class="ar-skill ar-skill-match" title="In your profile">✓ @r.Label</span>
+                        }
+                        @foreach (var r in _engine.Gaps(p).Take(3))
+                        {
+                            <span class="ar-skill ar-skill-gap" title="Not in your profile yet">@r.Label</span>
+                        }
+                    </div>
+                    @if (_expanded == p)
+                    {
+                        <pre class="ar-jd">@p.Description</pre>
+                    }
+                </div>
+                <div class="ar-feed-actions">
+                    <button type="button" class="ar-btn ar-btn-outline" @onclick="() => _expanded = _expanded == p ? null : p"
+                            aria-expanded="@(_expanded == p ? "true" : "false")">@(_expanded == p ? "Hide" : "View")</button>
+                    @if (saved is null)
+                    {
+                        <button type="button" class="ar-btn ar-btn-primary" @onclick="() => SaveJob(p)">Save</button>
+                    }
+                    else if (saved.Processing)
+                    {
+                        <button type="button" class="ar-btn ar-btn-primary" disabled><span class="ar-spinner" aria-hidden="true"></span> Analysing…</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="ar-btn ar-btn-success" @onclick="() => Open(saved)">Saved · Open</button>
+                    }
+                </div>
+            </article>
+        }
+    };
+
+    private async Task SaveJob(Posting p, bool open = false)
+    {
+        var token = _cts.Token;
+        var v = _engine.Save(p);
+        if (open) Open(v);
+        if (!v.Processing) return;
+        await Task.Delay(1400);
+        if (token.IsCancellationRequested) return;
+        _engine.Ready(v);
+        StateHasChanged();
+    }
+}
+
+@* ════════════════════════════════════════ Applications ════════════════════════════════════════ *@
+@code {
+    private sealed record StatusTab(string Key, string Label, AppStatus? Status);
+
+    private static readonly StatusTab[] Tabs =
+    [
+        new("all", "All", null),
+        new("to-apply", "To apply", AppStatus.None),
+        new("applied", "Applied", AppStatus.Applied),
+        new("interviewing", "Interviewing", AppStatus.Interviewing),
+        new("offer", "Offer", AppStatus.Offer),
+        new("closed", "Closed", AppStatus.Rejected),
+    ];
+
+    private string _appFilter = "all";
+    private string _importUrl = "";
+    private string? _importError;
+
+    private async Task Import()
+    {
+        _importError = null;
+        if (_importUrl.Trim().Length == 0)
+        {
+            _importError = "Paste the link to a job posting.";
+            return;
+        }
+        var p = _engine.Lookup(_importUrl);
+        if (p is null)
+        {
+            _importError = "This demo can only import its sample postings (try one of the links below). The real app opens any posting "
+                         + "in headless Chrome and reads it with the LLM.";
+            return;
+        }
+        _importUrl = "";
+        await SaveJob(p, open: true);
+    }
+
+    private RenderFragment ApplicationsView => __builder =>
+    {
+        var tab = Tabs.First(t => t.Key == _appFilter);
+        var list = _engine.Vacancies.Where(v => tab.Status is null || v.Status == tab.Status).ToList();
+        var samples = _engine.Postings.Where(p => _engine.Find(p) is null).Take(2).ToList();
+
+        <h3 class="ar-h3">Applications</h3>
+
+        <section class="ar-card">
+            <h5>Import a job by URL</h5>
+            <form class="ar-import" @onsubmit="Import" @onsubmit:preventDefault>
+                <input class="ar-input" type="text" inputmode="url" placeholder="https://boards.greenhouse.io/…" aria-label="Job posting URL"
+                       value="@_importUrl" @oninput="e => { _importUrl = e.Value?.ToString() ?? string.Empty; _importError = null; }" />
+                <button type="submit" class="ar-btn ar-btn-primary">Import</button>
+            </form>
+            @if (_importError is not null)
+            {
+                <div class="ar-error ar-small" role="alert">@_importError</div>
+            }
+            @if (samples.Count > 0)
+            {
+                <div class="ar-small ar-muted ar-import-samples">
+                    Try:
+                    @foreach (var s in samples)
+                    {
+                        <button type="button" class="ar-link" @onclick="() => { _importUrl = s.Url; _importError = null; }">@s.Url</button>
+                    }
+                </div>
+            }
+        </section>
+
+        <nav class="ar-tabs" aria-label="Filter applications by status">
+            @foreach (var t in Tabs)
+            {
+                var count = _engine.Vacancies.Count(v => t.Status is null || v.Status == t.Status);
+                <button type="button" class="ar-tab @(t.Key == _appFilter ? "active" : "")" aria-pressed="@(t.Key == _appFilter)"
+                        @onclick="() => _appFilter = t.Key">@t.Label <span class="ar-tab-count">@count</span></button>
+            }
+        </nav>
+
+        @if (list.Count == 0)
+        {
+            <div class="ar-card ar-muted">No applications with this status yet.</div>
+        }
+        else
+        {
+            <div class="ar-app-list">
+                @foreach (var v in list)
+                {
+                    var open = v.Questions.Count;
+                    <button type="button" class="ar-app-row" @onclick="() => Open(v)">
+                        <span class="ar-app-main">
+                            <span class="ar-app-title">@v.Posting.Title</span>
+                            <span class="ar-muted ar-small">@v.Posting.Company · saved @Ago(v.Saved)</span>
+                        </span>
+                        <span class="ar-app-side">
+                            @if (v.Processing)
+                            {
+                                <span class="ar-muted ar-small" role="status"><span class="ar-spinner" aria-hidden="true"></span> Analysing…</span>
+                            }
+                            else
+                            {
+                                @FitBadge(v.Score)
+                                @if (open > 0)
+                                {
+                                    <span class="ar-badge ar-badge-warning">@Plural(open, "question")</span>
+                                }
+                                @if (v.Flagged)
+                                {
+                                    <span class="ar-badge ar-badge-warning">CV flagged</span>
+                                }
+                                else if (v.Cv is not null)
+                                {
+                                    <span class="ar-badge ar-badge-success">CV ready</span>
+                                }
+                                <span class="ar-badge ar-badge-@StatusTone(v.Status)">@StatusLabel(v.Status)</span>
+                            }
+                        </span>
+                    </button>
+                }
+            </div>
+        }
+    };
+}
+
+@* ════════════════════════════════════════ Questions ════════════════════════════════════════ *@
+@code {
+    private readonly Dictionary<int, string> _qErrors = [];
+
+    private void SaveAnswer(Vacancy v, Question q)
+    {
+        var (ok, note) = _engine.Answer(v, q);
+        if (ok)
+        {
+            _qErrors.Remove(q.Id);
+            _note = note;
+        }
+        else
+        {
+            _qErrors[q.Id] = note;
+        }
+    }
+
+    private void RejectClaim(Vacancy v, Question q)
+    {
+        _engine.RejectClaim(v, q);
+        _note = "Removed from your CV. It won't be written again.";
+    }
+
+    private RenderFragment QuestionItem(Vacancy v, Question q) =>
+        @<div class="ar-q">
+            <label class="ar-q-label" for="q-@q.Id">@q.Text</label>
+            <textarea id="q-@q.Id" class="ar-input" rows="@(q.IsClaimCheck ? 2 : 3)" placeholder="Your answer…"
+                      value="@q.Draft" @oninput="e => q.Draft = e.Value?.ToString() ?? string.Empty"></textarea>
+            @if (_qErrors.TryGetValue(q.Id, out var err))
+            {
+                <div class="ar-error ar-small" role="alert">@err</div>
+            }
+            <div class="ar-q-actions">
+                <button type="button" class="ar-btn ar-btn-outline-primary ar-btn-sm" @onclick="() => SaveAnswer(v, q)">
+                    @(q.IsClaimCheck ? "Yes — save the detail" : "Save answer")
+                </button>
+                @if (q.IsClaimCheck)
+                {
+                    <button type="button" class="ar-btn ar-btn-outline-danger ar-btn-sm" title="This claim isn't true — it won't be asked again or added to your profile"
+                            @onclick="() => RejectClaim(v, q)">No, it's not true</button>
+                }
+                <button type="button" class="ar-btn ar-btn-outline ar-btn-sm" title="Dismiss this question — it won't be asked again"
+                        @onclick="() => _engine.Dismiss(v, q)">Dismiss</button>
+                @if (!q.IsClaimCheck && q.Draft.Length == 0)
+                {
+                    <button type="button" class="ar-link ar-small" title="Fill in an example answer"
+                            @onclick="() => q.Draft = ExampleAnswer(q.Key)">Example answer</button>
+                }
+            </div>
+        </div>;
+
+    private static string ExampleAnswer(string key) => key switch
+    {
+        "kubernetes" => "At Harbor Line I moved two tracking services onto AKS and wrote their Helm charts.",
+        "postgres" => "No, only SQL Server.",
+        "kafka" => "No, only Azure Service Bus.",
+        "hipaa" => "Yes. At Cobalt Clinic I handled patient data under HIPAA: audit logging, encryption at rest and access reviews.",
+        "graphql" => "I built a small GraphQL gateway with Hot Chocolate for Harbor Line's customer portal.",
+        "css" => "I built the clinic admin portal's responsive layouts by hand, without a CSS framework.",
+        "azure-devops" => "No, I've used GitHub Actions and TeamCity.",
+        _ => "No.",
+    };
+
+    private RenderFragment QuestionsView => __builder =>
+    {
+        var groups = _engine.Vacancies.Where(v => v.Questions.Count > 0).ToList();
+
+        <h3 class="ar-h3">Questions</h3>
+        <p class="ar-muted ar-small">
+            Questions about gaps between your profile and the jobs you've saved, and CV lines that need your confirmation.
+            Every answer goes into your profile, so the next CV starts from more.
+        </p>
+        @if (_note is not null)
+        {
+            <div class="ar-alert ar-alert-success ar-small" role="status">@_note</div>
+        }
+
+        @if (groups.Count == 0)
+        {
+            <div class="ar-card ar-allclear"><strong>No open questions.</strong> <span class="ar-muted">Save a job from the feed and Apply Raven will ask about anything your profile doesn't cover.</span></div>
+        }
+        @foreach (var v in groups)
+        {
+            <section class="ar-card">
+                <div class="ar-card-head">
+                    <h5><button type="button" class="ar-link" @onclick="() => Open(v)">@v.Posting.Title</button> <span class="ar-muted ar-small">at @v.Posting.Company</span></h5>
+                </div>
+                @foreach (var q in v.Questions.ToList())
+                {
+                    @QuestionItem(v, q)
+                }
+            </section>
+        }
+    };
+}
+
+@* ════════════════════════════════════════ Profile ════════════════════════════════════════ *@
+@code {
+    private RenderFragment ProfileView => __builder =>
+    {
+        var p = _engine.Profile;
+        <h3 class="ar-h3">Profile</h3>
+        <p class="ar-muted ar-small">Your fact bank. Every CV is written from this, and every line is checked against it.</p>
+
+        <section class="ar-card">
+            <h5>Contact</h5>
+            <dl class="ar-contact">
+                <dt>Name</dt><dd>@p.Name</dd>
+                <dt>Headline</dt><dd>@p.Headline</dd>
+                <dt>Email</dt><dd>@p.Email</dd>
+                <dt>Location</dt><dd>@p.Location</dd>
+            </dl>
+        </section>
+
+        <section class="ar-card">
+            <h5>Experience</h5>
+            @foreach (var job in p.Jobs)
+            {
+                <div class="ar-profile-job">
+                    <div class="ar-profile-job-head"><strong>@job.Title</strong> · @job.Company <span class="ar-muted ar-small">@job.Dates</span></div>
+                    <ul>
+                        @foreach (var f in job.Facts)
+                        {
+                            <li class="@(f.FromAnswer ? "ar-fact-new" : "")">
+                                @f.Text
+                                @if (f.FromAnswer) { <span class="ar-badge ar-badge-info">From your answer</span> }
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </section>
+
+        <section class="ar-card">
+            <h5>Skills</h5>
+            <div class="ar-skills">
+                @foreach (var s in p.Skills)
+                {
+                    <span class="ar-skill">@s.Name</span>
+                }
+            </div>
+        </section>
+    };
+}
+
+@* ════════════════════════════════════════ Application (vacancy) ════════════════════════════════════════ *@
+@code {
+    private bool _showFit;
+    private bool _showRegen;
+    private readonly HashSet<CvSection> _regenSections = [.. SectionInfo.All];
+
+    // Generation progress: the vacancy being written, and each stage's state.
+    private Vacancy? _generating;
+    private List<(string Label, string State)> _stages = [];
+
+    private CvSection? _editSection;
+    private int? _editJob;
+    private string _editText = "";
+
+    private void CancelEdit()
+    {
+        _editSection = null;
+        _editJob = null;
+        _editText = "";
+    }
+
+    private async Task GenerateCv(Vacancy v, IReadOnlyCollection<CvSection> sections)
+    {
+        if (_generating is not null || sections.Count == 0) return;
+        var token = _cts.Token;
+        CancelEdit();
+        _showRegen = false;
+        _generating = v;
+        _stages = sections.Select(s => (SectionInfo.Title(s), "Pending"))
+            .Append(("Checking claims against your profile", "Pending")).ToList();
+        for (var i = 0; i < _stages.Count; i++)
+        {
+            _stages[i] = (_stages[i].Label, "Running");
+            StateHasChanged();
+            await Task.Delay(i == _stages.Count - 1 ? 900 : 550);
+            if (token.IsCancellationRequested) return;
+            _stages[i] = (_stages[i].Label, "Done");
+        }
+        _engine.Generate(v, sections);
+        _generating = null;
+        StateHasChanged();
+    }
+
+    private void StartEdit(Vacancy v, CvSection section, int? job)
+    {
+        var lines = v.Cv!.Where(l => l.Section == section && (job is null || l.Job == job)).Select(l => l.Text);
+        _editSection = section;
+        _editJob = job;
+        _editText = section switch
+        {
+            CvSection.Summary => string.Join(" ", lines),
+            CvSection.TechnicalSkills => string.Join(", ", lines),
+            _ => string.Join("\n", lines),
+        };
+    }
+
+    private void SaveEdit(Vacancy v)
+    {
+        if (_editSection is not { } section) return;
+        var lines = section switch
+        {
+            CvSection.Summary => Engine.SplitSentences(_editText),
+            CvSection.TechnicalSkills => _editText.Split(',').ToList(),
+            _ => _editText.Split('\n').ToList(),
+        };
+        _engine.ReplaceSection(v, section, _editJob, lines);
+        CancelEdit();
+    }
+
+    private void EditIssue(Vacancy v, CvLine line) =>
+        StartEdit(v, line.Section, line.Section == CvSection.BulletPoints ? line.Job : null);
+
+    private List<(string Label, string State)> StepStates(Vacancy v)
+    {
+        var pending = v.Questions.Count(q => !q.IsClaimCheck);
+        var hasQ = pending > 0 || v.TotalQuestions > 0;
+        var hasCv = v.Cv is not null;
+        var applied = v.Status != AppStatus.None;
+        var reviewed = hasCv && !v.Flagged;
+        var steps = new List<(string, string)>();
+        if (hasQ) steps.Add(("Answer questions", pending > 0 ? "current" : "done"));
+        steps.Add(("Generate CV", hasCv ? "done" : pending > 0 ? "todo" : "current"));
+        steps.Add(("Review CV", !hasCv ? "todo" : reviewed || applied ? "done" : "current"));
+        steps.Add(("Apply", applied ? "done" : reviewed ? "current" : "todo"));
+        return steps;
+    }
+
+    private RenderFragment VacancyView(Vacancy v) => __builder =>
+    {
+        var p = v.Posting;
+        var gapQuestions = v.Questions.Where(q => !q.IsClaimCheck).ToList();
+        var claimChecks = v.Questions.Where(q => q.IsClaimCheck).ToList();
+        var generatingThis = _generating == v;
+
+        <div class="ar-back"><button type="button" class="ar-btn ar-btn-outline ar-btn-sm" @onclick="() => Go(View.Applications)">← Applications</button></div>
+
+        @if (v.Processing)
+        {
+            <div class="ar-processing">
+                <span class="ar-spinner ar-spinner-lg" aria-hidden="true"></span>
+                <p class="ar-muted">Analysing the job posting and generating profile questions…</p>
+                <p class="ar-muted ar-small">This page will update automatically when ready.</p>
+            </div>
+            return;
+        }
+
+        <div class="ar-vd-header">
+            <div>
+                <h1 class="ar-vd-title">@p.Title</h1>
+                <div class="ar-muted">@p.Company · @p.Location</div>
+            </div>
+            <div class="ar-vd-controls">
+                <button type="button" class="ar-fit ar-fit-@FitTier.Tone(v.Score) ar-fit-btn" aria-expanded="@(_showFit ? "true" : "false")"
+                        title="@FitTier.Label(v.Score) — an estimate of how well your profile matches this role. Select for details."
+                        @onclick="() => _showFit = !_showFit">@FitTier.Label(v.Score)</button>
+                <select class="ar-select" aria-label="Application status" value="@v.Status"
+                        @onchange="e => { if (Enum.TryParse<AppStatus>(e.Value?.ToString(), out var s)) { v.Status = s; v.StatusUpdated = DateTime.Now; } }">
+                    @foreach (var s in Enum.GetValues<AppStatus>())
+                    {
+                        <option value="@s">@(s == AppStatus.None ? "Not applied" : s.ToString())</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        @if (_showFit)
+        {
+            <div class="ar-alert ar-alert-light ar-small" role="note">
+                <strong>@FitTier.Label(v.Score).</strong>
+                Your experience was compared with the job description: @FitTier.Meaning(v.Score).
+                The scale runs Poor fit, Low match, Medium match, High match, Perfect candidate.
+                A lower match doesn't stop you applying — it shows where the CV will have to work harder.
+            </div>
+        }
+
+        <details class="ar-jd-details">
+            <summary class="ar-muted ar-small">Job description</summary>
+            <pre class="ar-jd">@p.Description</pre>
+        </details>
+
+        <ol class="ar-stepper">
+            @{ var n = 0; }
+            @foreach (var (label, state) in StepStates(v))
+            {
+                n++;
+                <li class="ar-stepper-item @state" aria-current="@(state == "current" ? "step" : null)">
+                    <span class="ar-stepper-dot">@(state == "done" ? "✓" : n.ToString())</span>
+                    <span class="ar-stepper-label">@label</span>
+                </li>
+            }
+        </ol>
+
+        @if (_note is not null)
+        {
+            <div class="ar-alert ar-alert-success ar-small" role="status">@_note</div>
+        }
+
+        <div class="ar-vd-layout">
+            <div class="ar-vd-main">
+                @if (gapQuestions.Count > 0)
+                {
+                    <section class="ar-section">
+                        <h2 class="ar-step-title">Answer open questions <span class="ar-badge ar-badge-warning">@gapQuestions.Count open</span></h2>
+                        <div class="ar-card ar-card-warn">
+                            <p class="ar-muted ar-small">
+                                Your profile doesn't fully cover these points from the job. Answer what you can, or dismiss a question
+                                if it doesn't apply — then you can generate your CV.
+                            </p>
+                            @foreach (var q in gapQuestions)
+                            {
+                                @QuestionItem(v, q)
+                            }
+                        </div>
+                    </section>
+                }
+
+                <section class="ar-section">
+                    @if (v.Cv is null)
+                    {
+                        <h2 class="ar-step-title">Generate your CV</h2>
+                        <div class="ar-card">
+                            <p class="ar-muted ar-small">
+                                Apply Raven writes a CV tailored to this job from your profile, then checks every claim against your profile data.
+                            </p>
+                            @if (generatingThis)
+                            {
+                                @Progress
+                            }
+                            else
+                            {
+                                <button type="button" class="ar-btn ar-btn-primary" disabled="@(gapQuestions.Count > 0 || _generating is not null)"
+                                        @onclick="() => GenerateCv(v, SectionInfo.All)">Generate CV</button>
+                                @if (gapQuestions.Count > 0)
+                                {
+                                    <div class="ar-form-text">Answer or skip the open questions above first.</div>
+                                }
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="ar-card-head">
+                            <h2 class="ar-step-title">Review your CV</h2>
+                            <button type="button" class="ar-btn ar-btn-outline ar-btn-sm" disabled="@(_generating is not null)"
+                                    aria-expanded="@(_showRegen ? "true" : "false")" @onclick="() => _showRegen = !_showRegen">Regenerate…</button>
+                        </div>
+                        @if (generatingThis)
+                        {
+                            <div class="ar-card">@Progress</div>
+                        }
+                        else if (_showRegen)
+                        {
+                            <div class="ar-card">
+                                <p class="ar-muted ar-small">
+                                    Choose which sections to write again. Sections you leave unchecked keep their current content;
+                                    regenerated sections replace anything you edited by hand.
+                                </p>
+                                <div class="ar-regen-sections">
+                                    @foreach (var s in SectionInfo.All)
+                                    {
+                                        <label class="ar-check">
+                                            <input type="checkbox" checked="@_regenSections.Contains(s)"
+                                                   @onchange="e => { if (e.Value is true) _regenSections.Add(s); else _regenSections.Remove(s); }" />
+                                            @SectionInfo.Title(s)
+                                        </label>
+                                    }
+                                </div>
+                                <button type="button" class="ar-btn ar-btn-outline-primary" disabled="@(_regenSections.Count == 0)"
+                                        @onclick="() => GenerateCv(v, _regenSections.ToList())">Regenerate selected sections</button>
+                            </div>
+                        }
+
+                        @if (claimChecks.Count > 0)
+                        {
+                            <div class="ar-card ar-card-warn">
+                                <p class="ar-small"><strong>Is this true?</strong> <span class="ar-muted">These lines might be right, but your profile doesn't say so.</span></p>
+                                @foreach (var q in claimChecks)
+                                {
+                                    @QuestionItem(v, q)
+                                }
+                            </div>
+                        }
+
+                        @foreach (var section in SectionInfo.All)
+                        {
+                            @SectionCard(v, section)
+                        }
+                    }
+                </section>
+            </div>
+
+            <aside class="ar-vd-aside">
+                <h2 class="ar-step-title">Apply</h2>
+                <div class="ar-card">
+                    <div class="ar-apply">
+                        <button type="button" class="ar-btn ar-btn-primary" disabled="@(v.Cv is null || generatingThis)" @onclick="() => _preview = v">Download PDF</button>
+                        @if (v.Cv is null)
+                        {
+                            <div class="ar-form-text">Generate a CV first to enable the download.</div>
+                        }
+                        <button type="button" class="ar-btn ar-btn-outline" disabled title="The postings in this demo are fictional">Open posting to apply ↗</button>
+                        @if (v.Status == AppStatus.None)
+                        {
+                            <button type="button" class="ar-btn ar-btn-outline" @onclick="() => { v.Status = AppStatus.Applied; v.StatusUpdated = DateTime.Now; }">Mark as applied</button>
+                        }
+                        else
+                        {
+                            <div class="ar-small ar-muted">Status: <strong>@StatusLabel(v.Status)</strong> since @((v.StatusUpdated ?? DateTime.Now).ToString("d MMM yyyy"))</div>
+                        }
+                    </div>
+                </div>
+            </aside>
+        </div>
+    };
+
+    private RenderFragment Progress => __builder =>
+    {
+        var done = _stages.Count(s => s.State == "Done");
+        var percent = _stages.Count == 0 ? 0 : 100 * done / _stages.Count;
+        var running = _stages.FirstOrDefault(s => s.State == "Running").Label;
+
+        <div class="ar-progress-wrap" role="status" aria-live="polite">
+            <div class="ar-progress-head ar-small"><span>@(running is null ? "Starting…" : $"{running}…")</span><span class="ar-muted">@percent%</span></div>
+            <div class="ar-progress"><div class="ar-progress-bar" style="width:@(percent)%"></div></div>
+            <ul class="ar-progress-stages ar-small">
+                @foreach (var (label, state) in _stages)
+                {
+                    <li class="@state.ToLowerInvariant()">
+                        @switch (state)
+                        {
+                            case "Done": <span aria-hidden="true">✓</span> break;
+                            case "Running": <span class="ar-spinner ar-spinner-sm" aria-hidden="true"></span> break;
+                            default: <span aria-hidden="true">○</span> break;
+                        }
+                        @label
+                    </li>
+                }
+            </ul>
+        </div>
+    };
+
+    private RenderFragment SectionCard(Vacancy v, CvSection section) => __builder =>
+    {
+        var lines = v.Cv!.Where(l => l.Section == section).ToList();
+        var issues = lines.Where(l => l.Issue is not null).ToList();
+        var flagged = issues.Count > 0;
+        var editingThis = _editSection == section;
+        var claims = issues.Select(l => l.Text).ToHashSet();
+
+        <div class="ar-card ar-cv-section @(flagged ? "flagged" : "")">
+            <div class="ar-card-head">
+                <div class="ar-cv-section-title">
+                    <h3>@SectionInfo.Title(section)</h3>
+                    @if (flagged)
+                    {
+                        <span class="ar-badge ar-badge-warning" title="Some claims in this section are not backed by your profile — review them below.">Flagged</span>
+                    }
+                    else
+                    {
+                        <span class="ar-badge ar-badge-success" title="Every claim in this section is backed by your profile.">Verified</span>
+                    }
+                </div>
+                @if (!editingThis && section != CvSection.BulletPoints)
+                {
+                    <button type="button" class="ar-btn ar-btn-outline ar-btn-sm" disabled="@(_generating is not null)" @onclick="() => StartEdit(v, section, null)">Edit</button>
+                }
+            </div>
+
+            @if (flagged)
+            {
+                <div class="ar-cv-issues">
+                    <div class="ar-small ar-strong">@(editingThis ? "Fix these while you edit:" : "Needs review — not fully backed by your profile:")</div>
+                    <ul>
+                        @foreach (var line in issues)
+                        {
+                            <li class="ar-small">
+                                <span>@line.Issue</span>
+                                @if (!editingThis)
+                                {
+                                    <span class="ar-cv-issue-actions">
+                                        <button type="button" class="ar-link" @onclick="() => EditIssue(v, line)">Edit</button>
+                                        <button type="button" class="ar-link ar-link-danger" @onclick="() => _engine.RemoveLine(v, line)">Remove</button>
+                                    </span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            @if (editingThis && (section != CvSection.BulletPoints))
+            {
+                @Editor(v, section == CvSection.TechnicalSkills ? "Separate skills with commas." : section == CvSection.Summary ? "" : "One line per achievement.")
+            }
+            else
+            {
+                switch (section)
+                {
+                    case CvSection.Summary:
+                        <p class="ar-cv-text">
+                            @foreach (var l in lines)
+                            {
+                                if (claims.Contains(l.Text)) { <mark>@l.Text</mark> } else { @l.Text }
+                                @(" ")
+                            }
+                        </p>
+                        break;
+                    case CvSection.TechnicalSkills:
+                        <div class="ar-skills">
+                            @foreach (var l in lines)
+                            {
+                                <span class="ar-skill @(claims.Contains(l.Text) ? "ar-skill-flag" : "")">@l.Text</span>
+                            }
+                        </div>
+                        break;
+                    case CvSection.BulletPoints:
+                        @for (var j = 0; j < _engine.Profile.Jobs.Count; j++)
+                        {
+                            var jobIndex = j;
+                            var job = _engine.Profile.Jobs[j];
+                            var bullets = lines.Where(l => l.Job == jobIndex).ToList();
+                            <div class="ar-cv-job">
+                                <div class="ar-card-head">
+                                    <div><strong>@job.Title</strong> · @job.Company <span class="ar-muted ar-small">@job.Dates</span></div>
+                                    @if (!(editingThis && _editJob == jobIndex))
+                                    {
+                                        <button type="button" class="ar-btn ar-btn-outline ar-btn-sm" disabled="@(_generating is not null || (_editSection is not null))"
+                                                aria-label="Edit bullets for @job.Company" @onclick="() => StartEdit(v, section, jobIndex)">Edit</button>
+                                    }
+                                </div>
+                                @if (editingThis && _editJob == jobIndex)
+                                {
+                                    @Editor(v, "One bullet per line.")
+                                }
+                                else
+                                {
+                                    <ul class="ar-cv-bullets">
+                                        @foreach (var l in bullets)
+                                        {
+                                            <li>@if (claims.Contains(l.Text)) { <mark>@l.Text</mark> } else { @l.Text }</li>
+                                        }
+                                    </ul>
+                                }
+                            </div>
+                        }
+                        break;
+                    default:
+                        <ul class="ar-cv-bullets">
+                            @foreach (var l in lines)
+                            {
+                                <li>@if (claims.Contains(l.Text)) { <mark>@l.Text</mark> } else { @l.Text }</li>
+                            }
+                        </ul>
+                        break;
+                }
+            }
+        </div>
+    };
+
+    private RenderFragment Editor(Vacancy v, string hint) =>
+        @<div class="ar-editor">
+            <textarea class="ar-input" rows="5" aria-label="Edit section" value="@_editText" @oninput="e => _editText = e.Value?.ToString() ?? string.Empty"></textarea>
+            @if (hint.Length > 0) { <div class="ar-form-text">@hint</div> }
+            <div class="ar-q-actions">
+                <button type="button" class="ar-btn ar-btn-primary ar-btn-sm" @onclick="() => SaveEdit(v)">Save</button>
+                <button type="button" class="ar-btn ar-btn-outline ar-btn-sm" @onclick="CancelEdit">Cancel</button>
+            </div>
+        </div>;
+}
+
+@* ════════════════════════════════════════ CV preview (Download PDF) ════════════════════════════════════════ *@
+@code {
+    private Vacancy? _preview;
+
+    private RenderFragment CvPreview(Vacancy v) => __builder =>
+    {
+        var p = _engine.Profile;
+        var cv = v.Cv ?? [];
+        var flagged = cv.Count(l => l.Issue is not null);
+        IEnumerable<CvLine> Of(CvSection s) => cv.Where(l => l.Section == s);
+
+        <div class="ar-modal-backdrop" @onclick="() => _preview = null">
+            <div class="ar-modal" role="dialog" aria-modal="true" aria-label="CV preview" @onclick:stopPropagation>
+                <div class="ar-modal-head">
+                    <span><strong>@(p.Name.Replace(' ', '_'))_CV_@(v.Posting.Company.Replace(" ", "").Replace("&", "And")).pdf</strong></span>
+                    <button type="button" class="ar-modal-close" aria-label="Close" @onclick="() => _preview = null">&times;</button>
+                </div>
+                @if (flagged > 0)
+                {
+                    <div class="ar-modal-warn">This CV still has @Plural(flagged, "flagged line"). The real app lets you download it anyway: you decide what goes out.</div>
+                }
+                <div class="ar-paper">
+                    <h1>@p.Name</h1>
+                    <div class="ar-paper-contact">@p.Headline · @p.Location · @p.Email</div>
+                    <h2>Summary</h2>
+                    <p>@string.Join(" ", Of(CvSection.Summary).Select(l => l.Text))</p>
+                    <h2>Skills</h2>
+                    <p>@string.Join(" · ", Of(CvSection.TechnicalSkills).Select(l => l.Text))</p>
+                    <h2>Experience</h2>
+                    @for (var j = 0; j < p.Jobs.Count; j++)
+                    {
+                        var jobIndex = j;
+                        <div class="ar-paper-job">
+                            <div class="ar-paper-job-head"><strong>@p.Jobs[j].Title, @p.Jobs[j].Company</strong><span>@p.Jobs[j].Dates</span></div>
+                            <ul>
+                                @foreach (var l in Of(CvSection.BulletPoints).Where(l => l.Job == jobIndex))
+                                {
+                                    <li>@l.Text</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    <h2>Key achievements</h2>
+                    <ul>
+                        @foreach (var l in Of(CvSection.KeyAchievements))
+                        {
+                            <li>@l.Text</li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        </div>
+    };
+}
+
+@* ════════════════════════════════════════ Inspector ════════════════════════════════════════ *@
+@code {
+    private static string VerdictLabel(CvLine l) => l.Issue switch
+    {
+        null when l.Stretch is not null => "Backed now",
+        null => "Backed",
+        _ => l.Stretch!.Kind switch
+        {
+            ClaimKind.Entity => "Not in profile",
+            ClaimKind.NeedsConfirmation => "Not confirmed",
+            ClaimKind.Contradicted => "Contradicts",
+            _ => "Unsupported",
+        },
+    };
+
+    private static string VerdictTone(CvLine l) => l.Issue is null ? "ok" : l.Stretch!.Kind == ClaimKind.Contradicted ? "bad" : "warn";
+
+    private RenderFragment Inspector => __builder =>
+    {
+        var v = _view == View.Vacancy ? _current : null;
+
+        <div class="ar-insp-head">
+            <h2>Under the hood</h2>
+            <p>What the app works out but doesn't show you.</p>
+        </div>
+
+        @if (v is null || v.Processing)
+        {
+            <div class="ar-insp-block">
+                <h3>Open an application</h3>
+                <p>
+                    Open a saved job (Fjordline Payments has questions waiting) to see how its fit score is made, then
+                    generate its CV to see each line next to the profile fact that backs it, or the lack of one.
+                </p>
+                <div class="ar-insp-list">
+                    @foreach (var x in _engine.Vacancies.Where(x => !x.Processing))
+                    {
+                        <button type="button" class="ar-insp-open" @onclick="() => Open(x)">
+                            <span>@x.Posting.Title</span><span class="ar-insp-dim">@x.Posting.Company</span>
+                        </button>
+                    }
+                </div>
+            </div>
+            <div class="ar-insp-block">
+                <h3>The stand-in model</h3>
+                <p>
+                    The real app asks an LLM to read each posting, score it and write the CV. Here the requirements and the
+                    lines a model tends to stretch to are written out per posting, so every run is the same. The checks on
+                    them work the way the real verifier does.
+                </p>
+            </div>
+            return;
+        }
+
+        var p = v.Posting;
+        var total = p.Requirements.Sum(r => r.Weight);
+        <div class="ar-insp-block">
+            <h3>Fit score: @v.Score / 100</h3>
+            <p>Requirements read out of the posting, weighted, and matched against the profile.</p>
+            <table class="ar-insp-table">
+                <thead><tr><th>Requirement</th><th>Weight</th><th>Profile</th></tr></thead>
+                <tbody>
+                    @foreach (var r in p.Requirements)
+                    {
+                        var covered = _engine.Profile.Covers(r.Key);
+                        <tr>
+                            <td>@r.Label</td>
+                            <td>@r.Weight</td>
+                            <td class="@(covered ? "ok" : "warn")" title="@(_engine.Profile.Evidence(r.Key))">@(covered ? "✓ covered" : "gap")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="ar-insp-dim">Covered weight @_engine.Matched(p).Sum(r => r.Weight) of @total → @v.Score.</p>
+        </div>
+
+        @if (v.Cv is null)
+        {
+            <div class="ar-insp-block">
+                <h3>Truth check</h3>
+                <p>Generate the CV to see every line checked against the profile.</p>
+            </div>
+        }
+        else
+        {
+            var flagged = v.Cv.Count(l => l.Issue is not null);
+            var stretches = v.Cv.Where(l => l.Stretch is not null).ToList();
+            var plain = v.Cv.Where(l => l.Stretch is null).ToList();
+            var plainSkills = plain.Where(l => l.Section == CvSection.TechnicalSkills).ToList();
+            var plainLines = plain.Except(plainSkills).ToList();
+            <div class="ar-insp-block">
+                <h3>Truth check: @(flagged == 0 ? "every line backed" : $"{Plural(flagged, "line")} flagged")</h3>
+                <p>
+                    The lines the model reached for, and what the checker found for each. Remove one and it isn't written
+                    again; answer yes to a question and it is backed from then on.
+                </p>
+                @if (stretches.Count == 0)
+                {
+                    <p class="ar-insp-dim">No stretched lines left in this CV.</p>
+                }
+                <ul class="ar-insp-claims">
+                    @foreach (var l in stretches)
+                    {
+                        <li class="@VerdictTone(l)">
+                            <div class="ar-insp-claim-head">
+                                <span class="ar-insp-verdict @VerdictTone(l)">@VerdictLabel(l)</span>
+                                <span class="ar-insp-dim">@SectionInfo.Title(l.Section)</span>
+                            </div>
+                            <div class="ar-insp-claim">@l.Text</div>
+                            <div class="ar-insp-evidence">
+                                @if (l.Stretch!.Kind == ClaimKind.Contradicted)
+                                {
+                                    <span>Profile says: @l.Evidence</span>
+                                }
+                                else if (l.Evidence is not null)
+                                {
+                                    <span>Backed by: @l.Evidence</span>
+                                }
+                                else
+                                {
+                                    <span>Nothing in the profile backs this.</span>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+                <details class="ar-insp-plain">
+                    <summary>✓ @Plural(plainLines.Count, "line") and @Plural(plainSkills.Count, "skill") written from the profile</summary>
+                    <ul>
+                        @foreach (var l in plainLines)
+                        {
+                            <li>@l.Text <span class="ar-insp-dim">(@(l.Evidence == l.Text ? "a profile fact" : l.Evidence))</span></li>
+                        }
+                        <li>Skills: @string.Join(", ", plainSkills.Select(l => l.Text))</li>
+                    </ul>
+                </details>
+            </div>
+        }
+    };
+}

@@ -1,0 +1,295 @@
+@page "/demos"
+@using KanadraCV.Models
+@using KanadraCV.Services
+@inject PortfolioDataService PortfolioData
+
+<PageTitle>Kairo T. - Demos</PageTitle>
+
+<div class="demos-wrapper">
+    <div class="demos-header">
+        <h1>Demos</h1>
+        <p class="demos-subhead">
+            Working recreations of real products I've built, rebuilt on fictional data so you can click
+            through them. They run entirely in your browser; nothing you do here is saved or shared.
+        </p>
+    </div>
+
+    @if (loadFailed)
+    {
+        <p>Sorry — the demo list couldn't be loaded. Check your connection and reload the page to try again.</p>
+    }
+    else if (Products is null)
+    {
+        <p>Loading…</p>
+    }
+    else
+    {
+    <div class="demos-list">
+        @for (var index = 0; index < Products.Count; index++)
+        {
+            var demoIndex = index;
+            var demo = Products[demoIndex];
+            var open = demoIndex == openIndex;
+            var panelId = $"demo-panel-{demoIndex}";
+            <article class="demo-product @(open ? "open" : "")">
+                <h2 class="demo-heading">
+                    <button type="button" class="demo-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@panelId" @onclick="() => Toggle(demoIndex)">
+                        <span class="demo-toggle-text">
+                            <span class="demo-name">@demo.Name</span>
+                            <span class="demo-tagline">@demo.Tagline</span>
+                        </span>
+                        <span class="demo-focus">
+                            @foreach (var focus in demo.Focus)
+                            {
+                                <span class="demo-tag">@focus</span>
+                            }
+                        </span>
+                        <span class="demo-chevron" aria-hidden="true"></span>
+                    </button>
+                </h2>
+
+                <div class="demo-panel" id="@panelId" inert="@(!open)">
+                <div class="demo-panel-inner">
+                <a class="demo-preview @(demo.Preview switch { DemoPreviewStyle.Ribbon => "demo-preview-ribbon", DemoPreviewStyle.Augmentor => "demo-preview-augmentor", DemoPreviewStyle.Scribe => "demo-preview-scribe", DemoPreviewStyle.Raven => "demo-preview-raven", DemoPreviewStyle.Legba => "demo-preview-legba", DemoPreviewStyle.Needle => "demo-preview-needle", DemoPreviewStyle.Satchel => "demo-preview-satchel", _ => "" })" href="@demo.Href" aria-hidden="true" tabindex="-1">
+                    @if (demo.Preview == DemoPreviewStyle.Legba)
+                    {
+                        @* A CSS mock of the Legba IDE: explorer, a view with marker chips, and a terminal. *@
+                        <span class="mock-lg-explorer">
+                            @for (var i = 0; i < 7; i++)
+                            {
+                                <span class="mock-lg-file @(i == 1 ? "active" : "")" style="--w:@(45 + (i * 23) % 40)%"></span>
+                            }
+                        </span>
+                        <span class="mock-lg-main">
+                            <span class="mock-lg-code">
+                                @foreach (var (indent, w, kind) in LegbaMock)
+                                {
+                                    <span class="mock-lg-line @kind" style="--i:@(indent);--w:@(w)%"></span>
+                                }
+                            </span>
+                            <span class="mock-lg-term"><span class="ok"></span><span></span><span class="ok"></span></span>
+                        </span>
+                    }
+                    else if (demo.Preview == DemoPreviewStyle.Needle)
+                    {
+                        @* A CSS mock of the NeedleFinder scanner: a score strip with one bright chunk and a ranked list. *@
+                        <span class="mock-nf">
+                            <span class="mock-nf-strip">
+                                @for (var i = 0; i < 48; i++)
+                                {
+                                    <span style="--v:@(i == 31 ? 1.0 : i == 32 ? 0.8 : ((i * 37) % 11) / 60.0)"></span>
+                                }
+                            </span>
+                            <span class="mock-nf-marker"></span>
+                            <span class="mock-nf-lower">
+                                <span class="mock-nf-ranked">
+                                    @foreach (var w in new[] { 96, 81, 12, 9, 6 })
+                                    {
+                                        <span class="mock-nf-rank"><span style="--w:@(w)%"></span></span>
+                                    }
+                                </span>
+                                <span class="mock-nf-text">
+                                    @for (var i = 0; i < 7; i++)
+                                    {
+                                        <span class="@(i == 3 ? "hit" : "")" style="--w:@(60 + (i * 29) % 38)%"></span>
+                                    }
+                                </span>
+                            </span>
+                        </span>
+                    }
+                    else if (demo.Preview == DemoPreviewStyle.Satchel)
+                    {
+                        @* A CSS mock of the Satchel wallet: a tilted card on linen and a stapled page with a lifted corner. *@
+                        <span class="mock-sa">
+                            <span class="mock-sa-card c1"></span>
+                            <span class="mock-sa-card c2"></span>
+                            <span class="mock-sa-card c3"><span class="mock-sa-glare"></span></span>
+                            <span class="mock-sa-page"><span class="mock-sa-staple"></span>@for (var i = 0; i < 6; i++) { <span class="mock-sa-pline" style="--w:@(55 + (i * 31) % 40)%"></span> }<span class="mock-sa-curl"></span></span>
+                        </span>
+                    }
+                    else if (demo.Preview == DemoPreviewStyle.Raven)
+                    {
+                        @* A CSS mock of Apply Raven's application page: sidebar, fit badge, stepper, CV sections. *@
+                        <span class="mock-ar-sidebar">
+                            <span class="mock-ar-brand"></span>
+                            <span class="mock-ar-link"></span>
+                            <span class="mock-ar-link"></span>
+                            <span class="mock-ar-link active"></span>
+                            <span class="mock-ar-link"></span>
+                        </span>
+                        <span class="mock-ar-main">
+                            <span class="mock-ar-head"><span></span><span class="mock-ar-fit"></span></span>
+                            <span class="mock-ar-steps"><span></span><span></span><span class="cur"></span><span class="todo"></span></span>
+                            @foreach (var (flagged, lines) in CvMock)
+                            {
+                                <span class="mock-ar-card @(flagged ? "flagged" : "")">
+                                    <span class="mock-ar-title"><span></span><span class="mock-ar-badge @(flagged ? "warn" : "")"></span></span>
+                                    @foreach (var (w, mark) in lines)
+                                    {
+                                        <span class="mock-ar-line @(mark ? "mark" : "")" style="--w:@(w)%"></span>
+                                    }
+                                </span>
+                            }
+                        </span>
+                    }
+                    else if (demo.Preview == DemoPreviewStyle.Scribe)
+                    {
+                        @* A CSS mock of the AdminKit chat page: dark sidebar, chat bubbles, send bar. *@
+                        <span class="mock-ak-sidebar">
+                            <span class="mock-ak-brand"></span>
+                            <span class="mock-ak-link"></span>
+                        </span>
+                        <span class="mock-ak-main">
+                            <span class="mock-ak-navbar"></span>
+                            <span class="mock-ak-chat">
+                                @foreach (var (bot, w) in ChatMock)
+                                {
+                                    <span class="mock-ak-bubble @(bot ? "bot" : "")" style="--w:@(w)%"></span>
+                                }
+                            </span>
+                            <span class="mock-ak-send"><span></span><span></span></span>
+                        </span>
+                    }
+                    else if (demo.Preview == DemoPreviewStyle.Augmentor)
+                    {
+                        @* A CSS mock of a small WinForms window, plus the diff of what it wrote. *@
+                        <span class="mock-winform">
+                            <span class="mock-wf-caption"></span>
+                            <span class="mock-wf-row"><span class="mock-wf-field" style="--w:66%"></span><span class="mock-wf-btn"></span></span>
+                            <span class="mock-wf-prompt"></span>
+                            <span class="mock-wf-row"><span class="mock-wf-field" style="--w:70%"></span><span class="mock-wf-btn sm"></span><span class="mock-wf-btn sm"></span></span>
+                        </span>
+                        <span class="mock-diff">
+                            @foreach (var (kind, w) in DiffMock)
+                            {
+                                <span class="mock-dline @kind"><span style="--w:@(w)%"></span></span>
+                            }
+                        </span>
+                    }
+                    else if (demo.Preview == DemoPreviewStyle.Ribbon)
+                    {
+                        @* A CSS mock of a desktop ribbon app: caption, ribbon buttons, search bar, grid. *@
+                        <span class="mock-window">
+                            <span class="mock-caption"></span>
+                            <span class="mock-ribbon">
+                                <span class="mock-rbtn green"></span><span class="mock-rbtn blue"></span><span class="mock-rbtn red"></span>
+                                <span class="mock-rsep"></span>
+                                <span class="mock-rbtn blue"></span><span class="mock-rbtn blue"></span><span class="mock-rbtn amber"></span><span class="mock-rbtn red"></span>
+                                <span class="mock-rsep"></span>
+                                <span class="mock-rbtn purple"></span>
+                            </span>
+                            <span class="mock-searchbar"><span></span><span></span><span></span></span>
+                            <span class="mock-grid">
+                                @for (var i = 0; i < 7; i++)
+                                {
+                                    <span class="mock-grow @(i is 1 or 2 ? "sel" : "")"><span style="--w:@(30 + (i * 29) % 55)%"></span></span>
+                                }
+                            </span>
+                            <span class="mock-status"></span>
+                        </span>
+                        <span class="mock-label">
+                            <span class="mock-label-price">$249.00</span>
+                            <span class="mock-label-bars"></span>
+                        </span>
+                    }
+                    else
+                    {
+                        @* A small CSS mock of the app's shell (sidebar, stat tiles, table rows). *@
+                        <span class="mock-sidebar">
+                            <span class="mock-logo"></span>
+                            <span class="mock-nav active"></span>
+                            <span class="mock-nav"></span>
+                            <span class="mock-nav"></span>
+                            <span class="mock-nav"></span>
+                        </span>
+                        <span class="mock-body">
+                            <span class="mock-topbar"><span class="mock-badge"></span></span>
+                            <span class="mock-stats">
+                                <span class="mock-stat blue"></span><span class="mock-stat green"></span>
+                                <span class="mock-stat amber"></span><span class="mock-stat purple"></span>
+                            </span>
+                            <span class="mock-table">
+                                @for (var i = 0; i < 5; i++)
+                                {
+                                    <span class="mock-row"><span class="mock-cell"></span><span class="mock-bar" style="--w:@(35 + (i * 37) % 60)%"></span></span>
+                                }
+                            </span>
+                        </span>
+                    }
+                </a>
+
+                <div class="demo-info">
+                    <p class="demo-description">@demo.Description</p>
+
+                    <h3>Try it</h3>
+                    <ul class="demo-features">
+                        @foreach (var feature in demo.Features)
+                        {
+                            <li>@feature</li>
+                        }
+                    </ul>
+
+                    <ul class="demo-tech" aria-label="Tech stack">
+                        @foreach (var tech in demo.TechStack)
+                        {
+                            <li>@tech</li>
+                        }
+                    </ul>
+
+                    <div class="demo-actions">
+                        <a class="demo-launch" href="@demo.Href">Launch demo &rarr;</a>
+                        @if (demo.LiveUrl is not null)
+                        {
+                            <a class="demo-live" href="@demo.LiveUrl" target="_blank" rel="noopener">Visit the live site &#x2197;</a>
+                        }
+                    </div>
+                </div>
+                </div>
+                </div>
+            </article>
+        }
+    </div>
+    }
+</div>
+
+@code {
+    // Index of the expanded demo; -1 when all are collapsed. Only one is open at a time.
+    private int openIndex;
+
+    private void Toggle(int index) => openIndex = openIndex == index ? -1 : index;
+
+    private static readonly (int Indent, int Width, string Kind)[] LegbaMock =
+    [
+        (0, 70, "marker"), (0, 55, ""), (1, 80, ""), (1, 62, "marker"), (2, 74, ""), (2, 48, "add"), (2, 66, "add"), (1, 30, ""),
+        (0, 0, "gap"), (0, 64, "marker"), (1, 72, ""), (1, 50, ""),
+    ];
+
+    private static readonly (bool Bot, int Width)[] ChatMock =
+    [
+        (true, 78), (false, 52), (true, 64), (false, 70), (true, 85),
+    ];
+
+    private static readonly (bool Flagged, (int Width, bool Mark)[] Lines)[] CvMock =
+    [
+        (true, [(92, false), (70, true)]),
+        (false, [(84, false), (66, false)]),
+        (true, [(88, false), (58, true), (76, false)]),
+    ];
+
+    private static readonly (string Kind, int Width)[] DiffMock =
+    [
+        ("", 40), ("", 62), ("del", 55), ("del", 70), ("add", 48), ("add", 76), ("add", 35), ("", 58), ("del", 64), ("", 30),
+    ];
+
+    // The demo cards come from wwwroot/data/demos.json, which also feeds the chatbot's context
+    // (scripts/gen_context.py). Add or reorder demos there, most relevant first.
+    private List<DemoProduct>? Products;
+    private bool loadFailed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Products = await PortfolioData.GetDemosAsync();
+        loadFailed = Products is null || Products.Count == 0;
+        if (loadFailed) Products = null;
+    }
+}

@@ -1,0 +1,735 @@
+@page "/demos/needlefinder"
+@implements IAsyncDisposable
+@inject HttpClient Http
+@inject IJSRuntime JS
+@* NeedleFinder (project WaveLLMNeedleFinder): a small cross-encoder that scores every ~1,024-token chunk of a very long
+   text for one question, so any LLM can read just the parts that matter. This page replays the real models' scores
+   (wwwroot/data/demos/needlefinder.json, produced by running checkpoints v1 and v5 and the project's BM25 on four
+   haystacks built from public-domain books) and shows the project's benchmark numbers. Every style is scoped under
+   nf- classes (wwwroot/css/NeedleFinderDemo.css). *@
+
+<PageTitle>NeedleFinder Demo - finding the answer in a million-token text</PageTitle>
+
+<div class="nf-page">
+    <div class="nf-stage">
+        <div class="nf-stage-head">
+            <a class="nf-pill" href="demos"><span aria-hidden="true">&larr;</span> All demos</a>
+            <div class="nf-stage-heading">
+                <h1 class="nf-stage-title">NeedleFinder <span class="nf-stage-subtitle">Finding the answer in a million-token text</span></h1>
+                <span class="nf-stage-note">Real model scores, recorded on public-domain books · replayed in your browser</span>
+            </div>
+            <div class="nf-stage-actions">
+                <a class="nf-pill" href="demos/needlefinder#nf-results">Benchmark results <span aria-hidden="true">&darr;</span></a>
+            </div>
+        </div>
+
+        <div class="nf-stage-tips">
+            <div class="nf-step"><span class="nf-step-num" aria-hidden="true">1</span><span>Pick a haystack and a scorer</span></div>
+            <div class="nf-step"><span class="nf-step-num" aria-hidden="true">2</span><span>Hover or click the strip: one cell per 1,024-token chunk</span></div>
+            <div class="nf-step"><span class="nf-step-num" aria-hidden="true">3</span><span>Ask the question the text can't answer, and compare</span></div>
+        </div>
+
+        @if (_data is null)
+        {
+            <div class="nf-loading">@(_loadError ?? "Loading the haystacks and their scores…")</div>
+        }
+        else
+        {
+            <div class="nf-workbench">
+                <div class="nf-panel">
+                    <div class="nf-hay-tabs" role="tablist" aria-label="Haystack">
+                        @foreach (var h in _data.Haystacks)
+                        {
+                            <button type="button" role="tab" aria-selected="@(h == _hay)" class="nf-hay-tab @(h == _hay ? "active" : "")" @onclick="() => PickHaystack(h)">
+                                <span class="nf-hay-label">@h.Label</span>
+                                <span class="nf-hay-size">@TokensLabel(h.Tokens)</span>
+                            </button>
+                        }
+                    </div>
+
+                    <div class="nf-controls">
+                        <div class="nf-seg" role="group" aria-label="Question">
+                            <button type="button" class="@(!_unrelated ? "on" : "")" aria-pressed="@(!_unrelated)" @onclick="() => SetQuestion(false)">The real question</button>
+                            <button type="button" class="@(_unrelated ? "on" : "")" aria-pressed="@_unrelated" disabled="@(_hay.Unrelated is null)" @onclick="() => SetQuestion(true)">A question it can't answer</button>
+                        </div>
+                        <div class="nf-seg" role="group" aria-label="Scorer">
+                            @foreach (var m in new[] { Method.Bm25, Method.V1, Method.V5 })
+                            {
+                                <button type="button" class="@(_method == m ? "on" : "")" aria-pressed="@(_method == m)" @onclick="() => SetMethod(m)">@MethodName(m)</button>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="nf-cli" aria-label="Command">
+                        @if (_method == Method.Bm25)
+                        {
+                            <span class="nf-cli-comment"># baseline: BM25 word-match scores over the same chunks, for "@Question"</span>
+                        }
+                        else
+                        {
+                            <span class="nf-cli-ps">$&nbsp;</span>@($"needlefinder \"{Question}\" {_hay.File} {CliTail}")
+                        }
+                    </div>
+
+                    <div class="nf-strip-wrap">
+                        <div class="nf-strip-head">
+                            <span>@_hay.Chunks.Count.ToString("N0") chunks · @_hay.Tokens.ToString("N0") tokens</span>
+                            <span class="nf-strip-legend">
+                                <span class="nf-ramp" style="background:@_ramp"></span>
+                                <span>@(_method == Method.Bm25 ? "0 → highest BM25 score" : "score 0 → 1")</span>
+                                <span class="nf-legend-mark">▲ answer</span>
+                                @if (_hay.Decoys.Count > 0)
+                                {
+                                    <span class="nf-legend-mark">◇ decoy</span>
+                                }
+                                @if (_hay.Needed.Count > 0)
+                                {
+                                    <span class="nf-legend-mark">• fact needed on the way</span>
+                                }
+                            </span>
+                        </div>
+                        <div class="nf-strip">
+                            <canvas @ref="_canvas" class="nf-canvas" role="img" aria-label="@StripAria"></canvas>
+                            <div class="nf-tooltip" @ref="_tooltip" hidden></div>
+                        </div>
+                        <div class="nf-axis"><span>start</span><span>@TokensLabel(_hay.Tokens / 2)</span><span>end</span></div>
+                    </div>
+
+                    <div class="nf-lower">
+                        <div class="nf-ranked">
+                            <h2>Top 5 chunks</h2>
+                            <ol>
+                                @foreach (var (i, rank) in TopChunks(5).Select((i, r) => (i, r + 1)))
+                                {
+                                    var v = Scores[i];
+                                    <li>
+                                        <button type="button" class="nf-rank @(i == _selected ? "active" : "")" @onclick="() => SelectChunk(i)">
+                                            <span class="nf-rank-n">@rank</span>
+                                            <span class="nf-rank-body">
+                                                <span class="nf-rank-top">
+                                                    <span>Chunk @(i + 1)</span>
+                                                    @if (_goldChunks.Contains(i))
+                                                    {
+                                                        <span class="nf-tag gold">▲ answer</span>
+                                                    }
+                                                    else if (_decoyChunks.Contains(i))
+                                                    {
+                                                        <span class="nf-tag">◇ decoy</span>
+                                                    }
+                                                    else if (_neededChunks.Contains(i))
+                                                    {
+                                                        <span class="nf-tag">• needed fact</span>
+                                                    }
+                                                </span>
+                                                <span class="nf-bar"><span style="width:@Pct(v / Scale)%"></span></span>
+                                            </span>
+                                            <span class="nf-rank-v">@FormatScore(v)</span>
+                                        </button>
+                                    </li>
+                                }
+                            </ol>
+                            <p class="nf-note">@RankNote</p>
+                        </div>
+
+                        <div class="nf-reader">
+                            @if (_method == Method.V5 && !_showChunk)
+                            {
+                                var sel = Selection;
+                                var used = sel.Sum(s => s.Tokens);
+                                <div class="nf-reader-head">
+                                    <h2>What the LLM reads</h2>
+                                    <div class="nf-seg nf-seg-sm" role="group" aria-label="Reader budget">
+                                        <button type="button" class="@(_budget == 1024 ? "on" : "")" aria-pressed="@(_budget == 1024)" @onclick="() => _budget = 1024">1,024 tokens</button>
+                                        <button type="button" class="@(_budget == 3072 ? "on" : "")" aria-pressed="@(_budget == 3072)" @onclick="() => _budget = 3072">3,072 tokens</button>
+                                    </div>
+                                </div>
+                                <p class="nf-reader-sum">
+                                    v5 scanned @_hay.Chunks.Count chunks at 1,024 tokens, re-scored @Cascade("512") at 512 and @Cascade("128") at 128,
+                                    then handed over <strong>@used.ToString("N0") of @_budget.ToString("N0")</strong> tokens in @sel.Count @(sel.Count == 1 ? "span" : "spans").
+                                    <button type="button" class="nf-link" @onclick="() => _showChunk = true">Show chunk @(_selected + 1) instead</button>
+                                </p>
+                                @if (_unrelated)
+                                {
+                                    <p class="nf-reader-sum">The selection rule still fills the budget with its best guesses. The flat scores are the signal: a caller can see that nothing came close and say the text doesn't answer the question.</p>
+                                }
+                                <div class="nf-text @(_hay.Id == "kv" ? "mono" : "")">
+                                    @foreach (var s in sel)
+                                    {
+                                        <div class="nf-span">
+                                            <div class="nf-span-head">@s.Tokens tokens · score @s.Score.ToString("0.000")</div>
+                                            @HighlightedText(s.A, s.B)
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="nf-reader-head">
+                                    <h2>Chunk @(_selected + 1)</h2>
+                                    <span class="nf-reader-score">@MethodName(_method): <strong>@FormatScore(Scores[_selected])</strong></span>
+                                    @if (_method == Method.V5)
+                                    {
+                                        <button type="button" class="nf-link" @onclick="() => _showChunk = false">What the LLM reads</button>
+                                    }
+                                </div>
+                                <div class="nf-text @(_hay.Id == "kv" ? "mono" : "")">@HighlightedText(_hay.Chunks[_selected][0], _hay.Chunks[_selected][1])</div>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <aside class="nf-inspector" aria-label="About this haystack">
+                    @Inspector
+                </aside>
+            </div>
+        }
+    </div>
+
+    @Results
+
+    @About
+</div>
+
+@code {
+    private NeedleData? _data;
+    private string? _loadError;
+    private Haystack _hay = null!;
+    private Method _method = Method.V5;
+    private bool _unrelated;
+    private int _selected;
+    private int _budget = 1024;
+    private bool _showChunk;
+    private string _ramp = "";
+    private HashSet<int> _goldChunks = [];
+    private HashSet<int> _decoyChunks = [];
+    private HashSet<int> _neededChunks = [];
+    private ElementReference _canvas;
+    private ElementReference _tooltip;
+    private DotNetObjectReference<NeedleApp>? _self;
+    private bool _attached;
+    private bool _redraw;
+    private bool _animate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _data = await Http.GetFromJsonAsync<NeedleData>("data/demos/needlefinder.json");
+        }
+        catch (Exception ex)
+        {
+            _loadError = "Could not load the demo data: " + ex.Message;
+            return;
+        }
+
+        if (_data is null || _data.Haystacks.Count == 0) return;
+        PickHaystack(_data.Haystacks[0]);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_data is null) return;
+        if (!_attached)
+        {
+            _attached = true;
+            _self = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("NeedleFinder.attach", _canvas, _tooltip, _self);
+            _ramp = await JS.InvokeAsync<string>("NeedleFinder.rampCss");
+            _redraw = true;
+            _animate = true;
+            StateHasChanged();
+        }
+
+        if (_redraw)
+        {
+            _redraw = false;
+            await JS.InvokeVoidAsync("NeedleFinder.update", _canvas, new
+            {
+                scores = Scores,
+                scale = Scale,
+                gold = _goldChunks.ToArray(),
+                decoys = _decoyChunks.ToArray(),
+                needed = _neededChunks.Except(_goldChunks).ToArray(),
+                selected = _selected,
+                label = MethodName(_method),
+                raw = _method == Method.Bm25,
+                tokens = _hay.Tokens,
+            }, _animate);
+            _animate = false;
+        }
+    }
+
+    [JSInvokable]
+    public void OnChunkClick(int index)
+    {
+        SelectChunk(index);
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _self?.Dispose();
+        await Task.CompletedTask;
+    }
+
+    // ── State changes ──
+
+    private void PickHaystack(Haystack h)
+    {
+        _hay = h;
+        if (h.Unrelated is null) _unrelated = false;
+        _goldChunks = ChunksCovering(h.Gold);
+        _decoyChunks = ChunksCovering(h.Decoys);
+        _neededChunks = ChunksCovering(h.Needed.Select(n => new[] { (int)n[0], (int)n[1] }));
+        Rescore(animate: true);
+    }
+
+    private void SetQuestion(bool unrelated)
+    {
+        _unrelated = unrelated;
+        Rescore(animate: true);
+    }
+
+    private void SetMethod(Method m)
+    {
+        _method = m;
+        Rescore(animate: true);
+    }
+
+    private void Rescore(bool animate)
+    {
+        _selected = TopChunks(1).First();
+        _showChunk = false;
+        _redraw = true;
+        _animate = animate;
+    }
+
+    private void SelectChunk(int i)
+    {
+        _selected = i;
+        _showChunk = true;
+        _redraw = true;
+    }
+
+    // ── Derived values ──
+
+    private QuestionRun Run => _hay.Runs[_unrelated ? "u" : "q"];
+
+    private string Question => _unrelated ? _hay.Unrelated ?? "" : _hay.Question;
+
+    private double[] Scores => _method switch
+    {
+        Method.Bm25 => Run.Bm25,
+        Method.V1 => Run.V1,
+        _ => Run.V5,
+    };
+
+    /// <summary>Probabilities are drawn on their own 0..1 scale; BM25 has no fixed scale, so its top score is the top of the ramp.</summary>
+    private double Scale => _method == Method.Bm25 ? Math.Max(1e-9, Scores.DefaultIfEmpty(0).Max()) : 1.0;
+
+    private List<Selected> Selection => _budget == 1024 ? Run.Sel1024 : Run.Sel3072;
+
+    private int Cascade(string level) => Run.Cascade.TryGetValue(level, out var n) ? n : 0;
+
+    private IEnumerable<int> TopChunks(int k) =>
+        Enumerable.Range(0, Scores.Length).OrderByDescending(i => Scores[i]).ThenBy(i => i).Take(k);
+
+    private HashSet<int> ChunksCovering(IEnumerable<int[]> spans)
+    {
+        var set = new HashSet<int>();
+        foreach (var s in spans)
+            for (var i = 0; i < _hay.Chunks.Count; i++)
+                if (_hay.Chunks[i][0] <= s[0] && _hay.Chunks[i][1] >= s[1]) set.Add(i);
+        return set;
+    }
+
+    /// <summary>1-based rank of the best-ranked chunk that holds the answer (siblings of the same span never compete).</summary>
+    private int GoldRank(double[] scores)
+    {
+        if (_goldChunks.Count == 0) return 0;
+        var order = Enumerable.Range(0, scores.Length).OrderByDescending(i => scores[i]).ThenBy(i => i).ToList();
+        return order.FindIndex(_goldChunks.Contains) + 1;
+    }
+
+    private string RankNote
+    {
+        get
+        {
+            if (_unrelated)
+            {
+                var top = Scores.Max();
+                return _method == Method.Bm25
+                    ? $"BM25 always ranks something first: its top score here is {top:0.00}, and it has no notion of \"not in this text\"."
+                    : $"The highest score anywhere is {top:0.000}. No chunk claims the answer, which is the right reply to a question the text cannot answer.";
+            }
+
+            var rank = GoldRank(Scores);
+            return rank switch
+            {
+                0 => "",
+                1 => $"{MethodName(_method)} ranks the chunk with the answer first.",
+                _ => $"{MethodName(_method)} ranks the chunk with the answer #{rank}.",
+            };
+        }
+    }
+
+    private string CliTail => _method switch
+    {
+        Method.V1 => "--model checkpoints/needlefinder-v1 --top-k 5",
+        _ => $"--model checkpoints/needlefinder-v5 --budget {_budget}",
+    };
+
+    private string StripAria =>
+        $"Scores of {_hay.Chunks.Count} chunks by {MethodName(_method)}. Highest: chunk {TopChunks(1).First() + 1}. The answer is in chunk {string.Join(" and ", _goldChunks.Select(i => i + 1))}.";
+
+    private static string MethodName(Method m) => m switch
+    {
+        Method.Bm25 => "BM25",
+        Method.V1 => "v1",
+        _ => "v5",
+    };
+
+    private string FormatScore(double v) => _method == Method.Bm25 ? v.ToString("0.00") : v.ToString("0.000");
+
+    private static string Frac(double x) => Math.Clamp(x, 0, 1).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string Pct(double x) => (Math.Clamp(x, 0, 1) * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string TokensLabel(int tokens) => tokens >= 1_000_000 ? $"{tokens / 1_048_576.0:0.#}M tokens" : $"{Math.Round(tokens / 1000.0):0}k tokens";
+
+    // ── Text with the answer, decoys and needed facts marked ──
+
+    private string? Slice(int a, int b)
+    {
+        if (_hay.Text is not null) return _hay.Text[a..Math.Min(b, _hay.Text.Length)];
+        var w = _hay.Windows.FirstOrDefault(w => w.A <= a && w.B >= b);
+        return w?.Text[(a - w.A)..(b - w.A)];
+    }
+
+    private RenderFragment HighlightedText(int a, int b) => __builder =>
+    {
+        var text = Slice(a, b);
+        if (text is null)
+        {
+            <p class="nf-note">This chunk's text is not included in the demo: the 1M-token haystack ships only the text around the top-scoring chunks and the answer.</p>
+            return;
+        }
+
+        var marks = new List<(int A, int B, string Css)>();
+        foreach (var s in _hay.Gold) marks.Add((s[0], s[1], "nf-hl-gold"));
+        foreach (var s in _hay.Decoys) marks.Add((s[0], s[1], "nf-hl-decoy"));
+        foreach (var s in _hay.Needed) if (s[2] < 0.99) marks.Add(((int)s[0], (int)s[1], "nf-hl-needed"));
+        marks = marks.Where(m => m.B > a && m.A < b).OrderBy(m => m.A).ToList();
+
+        var pos = a;
+        foreach (var m in marks)
+        {
+            var ms = Math.Max(m.A, pos);
+            var me = Math.Min(m.B, b);
+            if (ms >= me) continue;
+            if (ms > pos) { @(text[(pos - a)..(ms - a)]) }
+            <mark class="@m.Css">@(text[(ms - a)..(me - a)])</mark>
+            pos = me;
+        }
+
+        if (pos < b) { @(text[(pos - a)..]) }
+    };
+}
+
+@code {
+    // ── Inspector ──
+
+    private static readonly Dictionary<string, (string What, string Watch)> Blurbs = new()
+    {
+        ["fact"] = (
+            "A novel from Project Gutenberg with one fact sentence inserted about two thirds in, written from a template the models never trained on. Three decoys sit elsewhere: the same organisation with a different attribute, and the same attribute for a different organisation.",
+            "Every scorer finds the answer. Look at the gap instead: BM25 gives the decoys more than half the answer's score, the models give them almost nothing. Then ask about the other organisation, which the text never mentions."),
+        ["kv"] = (
+            "A Python dict of about 1,100 random UUID pairs, in a layout held out of training. The question names one key and asks for its value.",
+            "BM25 does well here, because the key is an exact string. v1 never saw anything like it and puts the first chunk on top. v5 was trained on key/value data and finds it, then hands the reader a 128-token slice with the line in it."),
+        ["state"] = (
+            "A short story with a building's layout and one person's walk through it scattered over the text: several sentences that each move them one room. The question asks where they are at the end.",
+            "No single chunk holds the answer. The last move matters most, and the earlier ones are needed to follow it. Compare how v1 and v5 spread their scores, and how much of the walk v5 puts in front of the reader at 1,024 and 3,072 tokens."),
+        ["passkey1m"] = (
+            "1,048,576 tokens: 17 Project Gutenberg books end to end, with one pass key sentence a little over a third of the way in. 2,047 overlapping chunks; each pixel of the strip shows the highest score it covers.",
+            "The classic needle in a haystack. On an RTX 4090 the v5 scan and its cascade take about 12 seconds for the whole million tokens, in about 1.3 GB of GPU memory."),
+    };
+
+    private RenderFragment Inspector => __builder =>
+    {
+        var blurb = Blurbs.TryGetValue(_hay.Id, out var b) ? b : ("", "");
+        <section class="nf-card">
+            <h2>@_hay.Title</h2>
+            <p>@blurb.Item1</p>
+            <p class="nf-card-watch"><strong>What to look at.</strong> @blurb.Item2</p>
+            @if (!_unrelated)
+            {
+                <p class="nf-card-q">Q: @_hay.Question<br />A: <code>@_hay.Answer</code></p>
+            }
+        </section>
+
+        <section class="nf-card">
+            <h2>@(_unrelated ? "Highest score anywhere" : "Where the answer ranks")</h2>
+            <table class="nf-mini">
+                <thead><tr><th scope="col">Scorer</th><th scope="col">@(_unrelated ? "Top score" : "Rank")</th><th scope="col">@(_unrelated ? "" : "Its score")</th></tr></thead>
+                <tbody>
+                    @foreach (var m in new[] { Method.Bm25, Method.V1, Method.V5 })
+                    {
+                        var s = m switch { Method.Bm25 => Run.Bm25, Method.V1 => Run.V1, _ => Run.V5 };
+                        var fmt = m == Method.Bm25 ? "0.00" : "0.000";
+                        <tr class="@(m == _method ? "on" : "")">
+                            <th scope="row">@MethodName(m)</th>
+                            @if (_unrelated)
+                            {
+                                <td>@s.Max().ToString(fmt)</td><td></td>
+                            }
+                            else
+                            {
+                                var rank = GoldRank(s);
+                                var best = _goldChunks.Select(i => s[i]).DefaultIfEmpty(0).Max();
+                                <td>#@rank</td><td>@best.ToString(fmt)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="nf-note">
+                @(_unrelated
+                    ? "A model score is a probability that the chunk holds what the question needs. BM25's is an unbounded word-match score."
+                    : "v1 and v5 scores are probabilities. BM25's are word-match scores with no fixed scale, so only their order compares.")
+            </p>
+        </section>
+
+        <section class="nf-card">
+            <h2>How it works</h2>
+            <ul class="nf-list">
+                <li>The text is tokenised once and cut into 1,024-token chunks with a 512-token stride, so any answer up to 512 tokens sits whole in at least one chunk.</li>
+                <li>A ModernBERT-base cross-encoder (149M parameters) reads <code>[question] + [chunk]</code> and outputs one score between 0 and 1.</li>
+                <li>Results come back as character spans of the original text, so any LLM can read them, whatever its tokenizer.</li>
+                <li>v5 re-reads the best sections at 512 and then 128 tokens and fills the reader's budget best first, stopping well short when nothing else is close.</li>
+            </ul>
+        </section>
+    };
+
+    // ── Benchmark results ──
+
+    private int _metric;
+    private int _modelA = 6;
+    private int _modelB = 1;
+    private bool _tableView;
+    private (int Row, int Col)? _hoverBar;
+
+    private RenderFragment Results => __builder =>
+    {
+        var values = Benchmarks.Values[_metric];
+        <section class="nf-results" id="nf-results" aria-labelledby="nf-results-title">
+            <h2 id="nf-results-title">Benchmark results</h2>
+            <p class="nf-lede">
+                23 evaluation sets, 2,270 items, every scorer on the same chunks and the same items. Ranking only: does the chunk with the
+                answer come first (hit@1), in the top five (hit@5), and how high on average (MRR)? Numbers from the project's
+                <code>results/COMPARE_v1-v6_opensource.md</code>.
+            </p>
+
+            <div class="nf-chart-controls">
+                <label>Model <select @bind="_modelA">@for (var i = 0; i < Benchmarks.Models.Length; i++) { <option value="@i">@Benchmarks.Models[i]</option> }</select></label>
+                <span class="nf-vs">vs</span>
+                <label>Compared with <select @bind="_modelB">@for (var i = 0; i < Benchmarks.Models.Length; i++) { <option value="@i">@Benchmarks.Models[i]</option> }</select></label>
+                <div class="nf-seg nf-seg-sm" role="group" aria-label="Metric">
+                    @for (var i = 0; i < Benchmarks.Metrics.Length; i++)
+                    {
+                        var idx = i;
+                        <button type="button" class="@(_metric == idx ? "on" : "")" aria-pressed="@(_metric == idx)" @onclick="() => _metric = idx">@Benchmarks.Metrics[idx]</button>
+                    }
+                </div>
+                <button type="button" class="nf-link" @onclick="() => _tableView = !_tableView">@(_tableView ? "Show chart" : "Show table")</button>
+            </div>
+
+            <div class="nf-chart-legend">
+                <span><span class="nf-key a"></span>@Benchmarks.Models[_modelA] <span class="nf-muted">· @Benchmarks.ModelNotes[_modelA]</span></span>
+                <span><span class="nf-key b"></span>@Benchmarks.Models[_modelB] <span class="nf-muted">· @Benchmarks.ModelNotes[_modelB]</span></span>
+            </div>
+
+            @if (_tableView)
+            {
+                <div class="nf-table-wrap">
+                    <table class="nf-table">
+                        <thead>
+                            <tr><th scope="col">Family</th><th scope="col">Items</th>@foreach (var m in Benchmarks.Models) { <th scope="col">@m</th> }</tr>
+                        </thead>
+                        <tbody>
+                            @for (var r = 0; r < Benchmarks.Families.Length; r++)
+                            {
+                                var f = Benchmarks.Families[r];
+                                var rowMax = values[r].Max();
+                                <tr class="@(f.Aggregate ? "agg" : "")">
+                                    <th scope="row">@f.Name @(f.Aggregate ? "" : f.TrainedKind ? "" : "*")</th>
+                                    <td>@f.Items.ToString("N0")</td>
+                                    @foreach (var v in values[r])
+                                    {
+                                        <td class="@(v == rowMax ? "best" : "")">@v.ToString("0.000")</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="nf-chart" role="img" aria-label="@($"{Benchmarks.Metrics[_metric]} by family, {Benchmarks.Models[_modelA]} against {Benchmarks.Models[_modelB]}. Use Show table for the numbers.")">
+                    @for (var r = 0; r < Benchmarks.Families.Length; r++)
+                    {
+                        var row = r;
+                        var f = Benchmarks.Families[r];
+                        var a = values[r][_modelA];
+                        var bv = values[r][_modelB];
+                        <div class="nf-chart-row @(f.Aggregate ? "agg" : "")">
+                            <div class="nf-chart-label">
+                                <span>@f.Name</span>
+                                <span class="nf-muted">@(f.Aggregate ? "" : f.TrainedKind ? "trained kind" : "never trained on")</span>
+                            </div>
+                            <div class="nf-chart-bars">
+                                @foreach (var (v, cls, col) in new[] { (a, "a", _modelA), (bv, "b", _modelB) })
+                                {
+                                    var c = col;
+                                    <div class="nf-chart-bar-row" @onmouseenter="() => _hoverBar = (row, c)" @onmouseleave="() => _hoverBar = null">
+                                        <span class="nf-chart-bar @cls" style="width:calc((100% - 3rem) * @Frac(v))"></span>
+                                        <span class="nf-chart-val">@v.ToString("0.000")</span>
+                                        @if (_hoverBar == (row, c))
+                                        {
+                                            <span class="nf-chart-tip">@Benchmarks.Models[c] · @f.Name · @Benchmarks.Metrics[_metric] @v.ToString("0.000") over @f.Items.ToString("N0") items</span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            <div class="nf-chart-diff @(a - bv > 0.0005 ? "up" : a - bv < -0.0005 ? "down" : "")">@((a - bv).ToString("+0.000;−0.000;0.000"))</div>
+                        </div>
+                    }
+                    <div class="nf-chart-axis"><span>0</span><span>0.5</span><span>1</span></div>
+                </div>
+            }
+
+            <div class="nf-findings">
+                <div class="nf-finding">
+                    <h3>The lead rests on key/value lookup</h3>
+                    <p>From v2 on, the models are well ahead over all 23 sets (hit@1 about 0.70 against gte's 0.58). Most of that is key/value, which they were trained on and where both off-the-shelf rerankers score 0.2 to 0.3.</p>
+                </div>
+                <div class="nf-finding">
+                    <h3>Level with the best reranker on unseen data</h3>
+                    <p>On the 9 sets no version trained on, v4 is level with gte and with the larger bge-reranker-v2-m3 (568M): it wins BABILong qa1 clearly, loses qa2, and loses LongBook to gte.</p>
+                </div>
+                <div class="nf-finding">
+                    <h3>Home advantage, stated</h3>
+                    <p>14 of the 23 sets are held-out documents of kinds the models trained on, and BABILong results were used to choose between versions. The off-the-shelf rerankers had neither advantage.</p>
+                </div>
+            </div>
+
+            <div class="nf-two">
+                <div>
+                    <h3>What the LLM answers from it</h3>
+                    <p class="nf-muted-p">The project's main score: Qwen3-4B answers from only the text each method selects, graded against the gold answer. Held-out half of 29 sets, mean accuracy over sets.</p>
+                    <table class="nf-table nf-table-sm">
+                        <thead><tr><th scope="col">Reader budget</th><th scope="col">BM25</th><th scope="col">v3</th><th scope="col">v4</th><th scope="col">v4 cascade</th><th scope="col">v5</th></tr></thead>
+                        <tbody>
+                            <tr><th scope="row">1,024 tokens</th><td>0.416</td><td>0.499</td><td>0.515</td><td>0.579</td><td class="best">0.583</td></tr>
+                            <tr><th scope="row">3,072 tokens</th><td>0.482</td><td>0.557</td><td>0.561</td><td>0.581</td><td class="best">0.601</td></tr>
+                        </tbody>
+                    </table>
+                    <p class="nf-muted-p">At 1,024 tokens v5 matches the cascade while handing the reader about a quarter less text. v6's second hop added +0.021 accuracy (95% CI +0.006 to +0.038) on held-out items.</p>
+                </div>
+                <div>
+                    <h3>Speed on one million tokens</h3>
+                    <p class="nf-muted-p">One RTX 4090, about a million tokens, end to end including tokenisation.</p>
+                    <table class="nf-table nf-table-sm">
+                        <thead><tr><th scope="col">Version</th><th scope="col">Time</th><th scope="col">GPU memory</th></tr></thead>
+                        <tbody>
+                            <tr><th scope="row">v1, one pass</th><td>10.6 s</td><td>1.1 GB</td></tr>
+                            <tr><th scope="row">v2, two passes</th><td>25 s</td><td>1.3 GB</td></tr>
+                            <tr><th scope="row">v3, pass + sequence head</th><td>12.4 s</td><td>-</td></tr>
+                            <tr><th scope="row">v5, scan + cascade</th><td>11.9 s</td><td>1.3 GB</td></tr>
+                        </tbody>
+                    </table>
+                    <p class="nf-muted-p">For comparison, the teacher LLM used as a ranker needed about 380 s per million-token haystack.</p>
+                </div>
+            </div>
+        </section>
+    };
+
+    // ── About ──
+
+    private static readonly (string Version, string Change, string Result)[] Timeline =
+    [
+        ("v1", "ModernBERT-base cross-encoder distilled from Qwen3-4B yes/no labels plus gold-labelled QA data; one pass over all chunks.",
+            "Beat BM25 on HotpotQA (hit@1 0.95 vs 0.78) and MuSiQue (0.87 vs 0.62). Lost key/value lookup (0.76 vs 1.00) and BABILong at 1M tokens: it learned that a name mention looks relevant."),
+        ("v2", "Each chunk also sees the model's own first-pass scores of its neighbours and the most confident chunks; new key/value and state-tracking data with near-miss decoys.",
+            "Key/value solved, including layouts and lengths never seen (+0.60 to +0.83 hit@1). Most of the gain came from the data, not the second pass, and v2 is twice as slow."),
+        ("v3", "A bigger evaluation first (24 sets of about 100 items), then one change at a time behind a decision gate: label source, unrelated-question negatives, hard negatives, a sequence head.",
+            "Teacher relabelling and hard negatives were measured and not adopted. The sequence head was 1.9x faster than v2, better on BABILong at 1M tokens and a little worse at 32k."),
+        ("v4", "One encoder trained at 1,024, 512 and 128 tokens; the best sections are re-scored at finer sizes.",
+            "Best BABILong qa1 of any version. Eight document-level inputs were tested and changed nothing for the reader."),
+        ("v5", "v4 without the document head, plus a rule for what the LLM reads: 128-token pieces, best first, only those close to the best.",
+            "The best LLM-graded accuracy so far (0.583 / 0.601 at 1,024 / 3,072 tokens), using a quarter less text at the small budget."),
+        ("v6", "A second hop: the model re-reads the document with what the first hop found next to each chunk, for multi-hop questions.",
+            "+0.021 accuracy on held-out items, with a 95% interval above zero, so it became the default by a rule written before the results."),
+    ];
+
+    private RenderFragment About => __builder =>
+    {
+        <section class="nf-about" aria-labelledby="nf-about-title">
+            <h2 id="nf-about-title">About NeedleFinder</h2>
+            <p class="nf-lede">
+                Long-context LLMs get slower, costlier and less accurate as their input grows, and most of a long document is irrelevant
+                to any one question. NeedleFinder is a small model I trained to do the reading first: it scores every chunk of a text of up
+                to a million tokens against the question in about twelve seconds on one GPU, and hands any LLM only the parts that matter,
+                as character spans of the original text.
+            </p>
+
+            <ol class="nf-timeline">
+                @foreach (var (v, change, result) in Timeline)
+                {
+                    <li>
+                        <span class="nf-tl-v">@v</span>
+                        <div>
+                            <p class="nf-tl-change">@change</p>
+                            <p class="nf-tl-result">@result</p>
+                        </div>
+                    </li>
+                }
+            </ol>
+
+            <div class="nf-about-grid">
+                <div class="nf-about-card">
+                    <h3>How it's built</h3>
+                    <ul>
+                        <li>Python and PyTorch, Hugging Face Transformers, ModernBERT-base fine-tuned on one RTX 4090 (about an hour per run).</li>
+                        <li>Training data from HotpotQA, MuSiQue, SQuAD, TriviaQA and LongBench hidden in book and wiki filler, plus generated needles, key/value tables and state-tracking stories. Splits are by source document, and a leakage check runs over every evaluation file.</li>
+                        <li>Soft labels where no gold exists: Qwen3-4B's yes/no probability in v1, then a local decision model's graded scores.</li>
+                        <li>A local dashboard queues training and evaluation jobs one GPU at a time, with pause, resume from checkpoint and live curves.</li>
+                    </ul>
+                </div>
+                <div class="nf-about-card">
+                    <h3>How it's measured</h3>
+                    <ul>
+                        <li>Paired comparisons on identical items, with 95% bootstrap intervals, win/loss counts and the smallest difference each set can detect.</li>
+                        <li>Decision rules written before results: a policy is chosen on one half of the items and reported on the other.</li>
+                        <li>Baselines run on the same chunks: BM25, gte-reranker-modernbert-base, bge-reranker-v2-m3 and the teacher LLM itself.</li>
+                        <li>End to end with a reader: what fraction of answers an LLM gets right from only the selected text.</li>
+                    </ul>
+                </div>
+                <div class="nf-about-card">
+                    <h3>Where it still loses</h3>
+                    <ul>
+                        <li>BABILong qa2 and qa3 (two and three supporting facts): behind the off-the-shelf rerankers, and nothing reads these well at a small budget.</li>
+                        <li>LongBook: gte ranks better.</li>
+                        <li>A 0.5 threshold is not a clean "not in this text" detector on long documents; top-k or a relative rule works better.</li>
+                        <li>One training seed per version, and 25 to 50 items on some external sets, so only large differences there are resolved.</li>
+                    </ul>
+                </div>
+            </div>
+            <p class="nf-about-note">
+                The haystacks on this page are built from public-domain books in PG-19 (Project Gutenberg) with the project's held-out test
+                generators, and scored on a CPU with the real v1 and v5 checkpoints. Timings quoted are from the project's GPU benchmarks.
+            </p>
+        </section>
+    };
+}

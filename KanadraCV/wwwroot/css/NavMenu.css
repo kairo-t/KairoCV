@@ -1,0 +1,253 @@
+/* NAVBAR CONTAINER */
+.navbar-container {
+    width: var(--nav-width, 15rem);
+    background: linear-gradient(180deg, rgba(22, 7, 20, 0.97) 0%, rgba(14, 4, 12, 0.97) 100%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 2px 0 24px rgba(0, 0, 0, 0.6), 1px 0 0 rgba(180, 120, 255, 0.1);
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 15;
+    border-right: 1px solid rgba(180, 120, 255, 0.1);
+}
+
+/* NAVBAR */
+.navbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 1.1rem;
+    height: var(--nav-height, 3.75rem);
+    box-sizing: border-box;
+}
+
+/* NAVBAR BRAND */
+.navbar-brand {
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: rgba(220, 210, 240, 1);
+    text-decoration: none;
+    transition: color 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+    .navbar-brand::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: rgba(180, 120, 255, 1);
+        box-shadow: 0 0 8px rgba(180, 120, 255, 0.9), 0 0 16px rgba(180, 120, 255, 0.4);
+        flex-shrink: 0;
+    }
+
+    .navbar-brand:hover {
+        color: rgba(210, 170, 255, 1);
+    }
+
+/* NAVBAR TOGGLE */
+.navbar-toggler {
+    background: transparent;
+    border: none;
+    color: rgba(200, 180, 240, 0.7);
+    font-size: 1rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.2rem;
+    height: 2.2rem;
+    border-radius: 0.4rem;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    padding: 0;
+}
+
+    .navbar-toggler:hover {
+        background: rgba(180, 120, 255, 0.12);
+        color: rgba(220, 190, 255, 1);
+    }
+
+    .navbar-toggler::after {
+        content: "☰";
+        font-size: 1.1rem;
+        line-height: 1;
+    }
+
+/* Divider between navbar and menu */
+.navbar-container::after {
+    content: "";
+    display: block;
+    height: 1px;
+    background: linear-gradient(to right, transparent, rgba(180, 120, 255, 0.25), transparent);
+    margin: 0 0.75rem;
+}
+
+/* COLLAPSIBLE MENU */
+.nav-menu {
+    overflow: hidden;
+    max-height: 0;
+    width: var(--nav-width, 15rem);
+    transition: max-height 0.3s ease-in-out;
+    background: linear-gradient(180deg, rgba(16, 5, 14, 0.98) 0%, rgba(10, 3, 9, 0.98) 100%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    position: fixed;
+    top: var(--nav-height, 3.75rem);
+    left: 0;
+    z-index: 14;
+    border-right: 1px solid rgba(180, 120, 255, 0.1);
+    border-bottom: 1px solid rgba(180, 120, 255, 0.1);
+    border-radius: 0 0 0.75rem 0;
+    box-shadow: 2px 4px 24px rgba(0, 0, 0, 0.5);
+}
+
+    .nav-menu.nav-open {
+        max-height: calc(5rem + 4rem * var(--menu-items));
+    }
+
+/* NAV LINKS */
+.nav-links {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 1rem 0.75rem 1rem;
+    gap: 0.2rem;
+}
+
+/* NAV ITEM */
+.nav-item {
+    width: 100%;
+}
+
+/* NAV LINK */
+.nav-link {
+    color: rgba(185, 170, 215, 0.8);
+    font-size: 0.9rem;
+    font-weight: 500;
+    letter-spacing: 0.015em;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    padding: 0.7rem 1rem 0.7rem 0.85rem;
+    border-radius: 0.45rem;
+    width: 100%;
+    box-sizing: border-box;
+    transition: all 0.2s ease;
+    border-left: 2px solid transparent;
+    position: relative;
+}
+
+    .nav-link i {
+        margin-right: 0.7rem;
+        font-size: 0.95rem;
+        opacity: 0.75;
+        transition: opacity 0.2s ease;
+        width: 1rem;
+        text-align: center;
+    }
+
+    /* Inline-SVG nav icons (replace the never-linked Bootstrap-icon font).
+       Without an explicit size an inline <svg> renders at the 300x150 default. */
+    .nav-link .nav-icon {
+        width: 1.05rem;
+        height: 1.05rem;
+        margin-right: 0.7rem;
+        flex-shrink: 0;
+        opacity: 0.75;
+        transition: opacity 0.2s ease;
+    }
+
+    .nav-link:hover .nav-icon,
+    .nav-link.active .nav-icon {
+        opacity: 1;
+    }
+
+    .nav-link:hover {
+        background: rgba(180, 120, 255, 0.09);
+        color: rgba(225, 210, 250, 1);
+        border-left-color: rgba(180, 120, 255, 0.55);
+    }
+
+        .nav-link:hover i {
+            opacity: 1;
+        }
+
+    .nav-link.active {
+        background: rgba(180, 120, 255, 0.14);
+        color: rgba(230, 215, 255, 1);
+        border-left-color: rgba(180, 120, 255, 1);
+        box-shadow: inset 0 0 12px rgba(180, 120, 255, 0.06);
+    }
+
+        .nav-link.active i {
+            opacity: 1;
+        }
+
+/* DESKTOP (>768px): persistent expanded sidebar; the `main` margin in App.css
+   reserves the 15rem column for it, and the hamburger toggle is hidden. */
+@media (min-width: 769px) {
+    .navbar-toggler {
+        display: none;
+    }
+
+    .nav-menu {
+        max-height: none;
+        overflow: visible;
+    }
+}
+
+/* MOBILE: Switch to full-width top bar */
+@media (max-width: 768px) {
+    .navbar-container {
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid rgba(180, 120, 255, 0.12);
+    }
+
+        .navbar-container::after {
+            display: none;
+        }
+
+    .nav-menu {
+        width: 100%;
+        border-right: none;
+        border-radius: 0 0 0.75rem 0.75rem;
+        max-height: 0;
+    }
+
+        .nav-menu.nav-open {
+            max-height: calc(5rem + 4.5rem * var(--menu-items));
+        }
+
+    .nav-links {
+        padding: 0.75rem 1rem 1rem;
+        gap: 0.35rem;
+    }
+
+    .nav-link {
+        font-size: 1rem;
+        padding: 0.85rem 1.25rem;
+        justify-content: center;
+        border-left: none;
+        border-bottom: 1px solid transparent;
+    }
+
+        .nav-link:hover {
+            border-left-color: transparent;
+            border-bottom-color: rgba(180, 120, 255, 0.4);
+        }
+
+        .nav-link.active {
+            border-left-color: transparent;
+            border-bottom-color: rgba(180, 120, 255, 0.85);
+        }
+
+        .nav-link i {
+            margin-right: 0.6rem;
+        }
+}

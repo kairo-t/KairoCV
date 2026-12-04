@@ -1,0 +1,230 @@
+/* Fullscreen layout with centered content */
+.landing-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+}
+
+.landing-container {
+    text-align: center;
+    color: rgba(230, 220, 240, 1);
+    z-index: 2;
+    max-width: 600px;
+    width: 90%;
+    padding: 2rem 1.5rem;
+    box-sizing: border-box;
+}
+
+.landing-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* Headings */
+h1 {
+    font-size: 2.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    margin: 0.5rem 0 0.25rem;
+    color: rgba(240, 230, 255, 1);
+}
+
+.hero-subtitle {
+    font-size: 1.1rem;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    color: rgba(190, 170, 220, 0.9);
+    margin-bottom: 1.75rem;
+}
+
+/* Hero metrics */
+.hero-metrics {
+    list-style: none;
+    display: flex;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 0;
+    margin: 0 0 0.85rem;
+}
+
+    .hero-metrics li {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-width: 6.5rem;
+        padding: 0.55rem 0.9rem;
+        background: rgba(30, 8, 24, 0.5);
+        border: 1px solid rgba(180, 120, 255, 0.18);
+        border-radius: 0.6rem;
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+    }
+
+    .hero-metrics strong {
+        font-size: 1.35rem;
+        font-weight: 700;
+        line-height: 1.1;
+        color: rgba(210, 185, 245, 1);
+    }
+
+    .hero-metrics span {
+        font-size: 0.72rem;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: rgba(190, 170, 220, 0.8);
+        margin-top: 0.2rem;
+    }
+
+.hero-stack {
+    font-size: 0.85rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: rgba(190, 170, 220, 0.85);
+    margin: 0 0 1.5rem;
+}
+
+/* Buttons */
+.button-group {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.btn {
+    text-decoration: none;
+    padding: 0.65rem 1.4rem;
+    background: linear-gradient(135deg, rgba(28, 8, 24, 0.92), rgba(16, 4, 14, 0.92));
+    color: rgba(210, 185, 245, 1);
+    border-radius: 0.5rem;
+    border: 1px solid rgba(180, 120, 255, 0.28);
+    font-size: 0.9rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    transition: all 0.2s ease;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+    .btn:hover {
+        background: linear-gradient(135deg, rgba(55, 18, 48, 0.95), rgba(35, 10, 30, 0.95));
+        border-color: rgba(180, 120, 255, 0.6);
+        color: rgba(230, 210, 255, 1);
+        box-shadow: 0 0 20px rgba(180, 120, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.35);
+        transform: translateY(-1px);
+    }
+
+/* Profile Picture */
+.profile-picture {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin-bottom: 1.25rem;
+    border: 2px solid rgba(180, 120, 255, 0.5);
+    box-shadow: 0 0 0 4px rgba(180, 120, 255, 0.08), 0 0 30px rgba(180, 120, 255, 0.25);
+    transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+    .profile-picture:hover {
+        box-shadow: 0 0 0 4px rgba(180, 120, 255, 0.15), 0 0 40px rgba(180, 120, 255, 0.4);
+        transform: scale(1.03);
+    }
+
+/* About Me Section */
+.about-me {
+    text-align: center;
+    margin-top: 2rem;
+    padding: 1.5rem;
+    max-width: 520px;
+    background: rgba(30, 8, 24, 0.5);
+    border: 1px solid rgba(180, 120, 255, 0.12);
+    border-radius: 1rem;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: rgba(210, 200, 240, 0.9);
+}
+
+    .about-me h2 {
+        font-size: 1rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(180, 120, 255, 0.9);
+        margin-bottom: 0.75rem;
+    }
+
+    .about-me p {
+        font-size: 0.95rem;
+        line-height: 1.7;
+        color: rgba(210, 200, 235, 0.85);
+        margin: 0;
+    }
+
+/* Mobile */
+@media (max-width: 768px) {
+    .landing-wrapper {
+        height: auto;
+        min-height: calc(100vh - var(--nav-height, 3.75rem));
+        overflow-y: auto;
+        align-items: flex-start;
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+    }
+
+    .landing-container {
+        width: 92%;
+        padding: 1rem 1rem 2rem;
+    }
+
+    .profile-picture {
+        width: 110px;
+        height: 110px;
+    }
+
+    h1 {
+        font-size: 2rem;
+    }
+
+    .hero-subtitle {
+        font-size: 1rem;
+    }
+
+    .button-group {
+        flex-direction: column;
+        gap: 0.6rem;
+        width: 100%;
+    }
+
+    .btn {
+        width: 100%;
+        justify-content: center;
+        padding: 0.8rem 1rem;
+    }
+
+    .about-me {
+        width: 100%;
+        box-sizing: border-box;
+    }
+}
+
+@media (max-width: 400px) {
+    h1 {
+        font-size: 1.65rem;
+    }
+
+    .profile-picture {
+        width: 90px;
+        height: 90px;
+    }
+}

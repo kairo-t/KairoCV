@@ -1,0 +1,61 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+@* A fixed-size modal form (XtraForm, FormBorderStyle.FixedDialog). Like the original dialogs,
+   Accept and Cancel live in a toolbar docked at the top. Enter accepts, Escape cancels. *@
+
+<div class="mdn-modal-layer" @onkeydown="OnLayerKey">
+    <div class="mdn-dialog" style="width:@(Width)px" role="dialog" aria-modal="true" aria-labelledby="@_titleId" @ref="_dialog">
+        <div class="mdn-titlebar">
+            @if (ShowIcon)
+            {
+                <img class="mdn-titlebar-icon" src="img/demos/mdn/app-icon.png" alt="" />
+            }
+            <span id="@_titleId" class="mdn-titlebar-text">@Title</span>
+            <button type="button" class="mdn-caption-btn mdn-caption-close" aria-label="Close" @onclick="Cancel"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="mdn-dialog-bar" role="toolbar">
+            <button type="button" class="mdn-bar-btn" @onclick="Accept" disabled="@Busy"><i class="bi bi-check-circle-fill mdn-ic-green"></i>Accept</button>
+            <button type="button" class="mdn-bar-btn" @onclick="Cancel" disabled="@Busy"><i class="bi bi-x-circle-fill mdn-ic-red"></i>Cancel</button>
+        </div>
+        <div class="mdn-dialog-body" @onkeydown="OnBodyKey">
+            @ChildContent
+        </div>
+    </div>
+</div>
+
+@code {
+    private static int _nextId;
+    private readonly string _titleId = $"mdn-dlg-{Interlocked.Increment(ref _nextId)}";
+    private ElementReference _dialog;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public int Width { get; set; } = 320;
+    [Parameter] public bool ShowIcon { get; set; } = true;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnAccept { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await JS.InvokeVoidAsync("MdnLabels.openModal", _dialog, ".mdn-dialog-body input:not([disabled]), .mdn-dialog-body select, .mdn-dialog-body [tabindex='0']");
+    }
+
+    public ValueTask DisposeAsync() => JS.InvokeVoidAsync("MdnLabels.closeModal");
+
+    private Task Accept() => Busy ? Task.CompletedTask : OnAccept.InvokeAsync();
+    private Task Cancel() => OnCancel.InvokeAsync();
+
+    private async Task OnLayerKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await Cancel();
+    }
+
+    // Enter accepts from any field, as the original's KeyPress handlers did. It is handled on
+    // the body only, so Enter on a focused toolbar button keeps meaning "click this button".
+    private async Task OnBodyKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.Repeat) await Accept();
+    }
+}

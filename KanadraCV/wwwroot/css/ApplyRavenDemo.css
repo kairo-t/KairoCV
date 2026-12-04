@@ -1,0 +1,1564 @@
+/* ============================================================================
+   Apply Raven demo (/demos/applyraven)
+   ----------------------------------------------------------------------------
+     1) page and stage: the portfolio-styled frame around the demo
+     2) the browser window and the app shell (Azure / Raven palette, light and dark)
+     3) app components: cards, buttons, badges, feed, applications, CV review
+     4) the "Under the hood" inspector
+     5) the About section and the CV preview modal
+   Every class carries the ar- prefix, so nothing here can collide with the site.
+   ========================================================================== */
+
+/* ── 1) Page and stage ── */
+
+.ar-page {
+    position: relative;
+    z-index: 2;
+    height: 100vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 1.25rem 1.25rem 3rem;
+    color: rgba(210, 222, 245, 0.9);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(110, 170, 255, 0.3) transparent;
+}
+
+    .ar-page *,
+    .ar-page *::before,
+    .ar-page *::after {
+        box-sizing: border-box;
+    }
+
+.ar-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    height: calc(100vh - 2.5rem);
+    min-height: 680px;
+    max-width: 1480px;
+    margin: 0 auto;
+}
+
+.ar-stage-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+}
+
+.ar-stage-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ar-stage-title {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #fff;
+}
+
+.ar-stage-subtitle {
+    margin-left: 0.35rem;
+    font-weight: 500;
+    color: rgba(200, 220, 250, 0.9);
+}
+
+    .ar-stage-subtitle::before {
+        content: "\00b7";
+        margin-right: 0.5rem;
+        color: rgba(110, 170, 255, 0.8);
+    }
+
+.ar-stage-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.ar-stage-note {
+    font-size: 0.82rem;
+    color: rgba(190, 208, 240, 0.85);
+}
+
+.ar-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: rgba(225, 236, 255, 1);
+    text-decoration: none;
+    background: rgba(110, 170, 255, 0.1);
+    border: 1px solid rgba(110, 170, 255, 0.45);
+    border-radius: 2rem;
+    padding: 0.45rem 1rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+    .ar-pill:hover,
+    .ar-pill:focus-visible {
+        border-color: rgba(150, 195, 255, 0.9);
+        background: rgba(110, 170, 255, 0.22);
+        color: #fff;
+    }
+
+.ar-pill-live {
+    color: #0b1a30;
+    background: #8fc2ff;
+    border-color: #b6d8ff;
+}
+
+    .ar-pill-live:hover,
+    .ar-pill-live:focus-visible {
+        color: #0b1a30;
+        background: #b6d8ff;
+    }
+
+.ar-stage-tips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem 1.75rem;
+    padding: 0.7rem 1rem;
+    font-size: 0.9rem;
+    color: rgba(230, 238, 255, 0.96);
+    background: rgba(8, 18, 36, 0.72);
+    border: 1px solid rgba(110, 170, 255, 0.22);
+    border-radius: 0.75rem;
+}
+
+.ar-step {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.ar-step-num {
+    display: grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    flex-shrink: 0;
+    border-radius: 50%;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #0b1a30;
+    background: #8fc2ff;
+}
+
+.ar-tip-link {
+    font: inherit;
+    font-weight: 600;
+    color: #b6d8ff;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.ar-workbench {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    gap: 0.75rem;
+}
+
+/* ── 2) Browser window and app shell ── */
+
+.ar-browser {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-radius: 0.6rem;
+    overflow: hidden;
+    border: 1px solid rgba(110, 170, 255, 0.25);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+}
+
+.ar-chrome {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 0.75rem;
+    background: #1d2433;
+}
+
+.ar-dots {
+    display: flex;
+    gap: 0.35rem;
+}
+
+    .ar-dots span {
+        width: 0.7rem;
+        height: 0.7rem;
+        border-radius: 50%;
+        background: #ff5f57;
+    }
+
+        .ar-dots span:nth-child(2) { background: #febc2e; }
+        .ar-dots span:nth-child(3) { background: #28c840; }
+
+.ar-url {
+    flex: 1;
+    font-size: 0.8rem;
+    color: #c9d3e6;
+    background: #0f1420;
+    border-radius: 1rem;
+    padding: 0.25rem 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ar-url-lock {
+    font-size: 0.7rem;
+    margin-right: 0.4rem;
+    opacity: 0.7;
+}
+
+/* The app: Bootstrap-like light theme with the Azure / Raven palette, plus a dark theme. */
+.ar-app {
+    --bg: #eef4fb;
+    --fg: #16273b;
+    --card: #ffffff;
+    --tertiary: #e4edf8;
+    --border: #cdd9e8;
+    --muted: #5d6b7e;
+    --primary: #1b6ec2;
+    --primary-hover: #14528f;
+    --sidebar-from: #15467f;
+    --sidebar-to: #0d2a4d;
+    --warn-bg: #fff3cd;
+    --warn-fg: #664d03;
+    --warn-border: #ffe69c;
+    --ok-bg: #d1e7dd;
+    --ok-fg: #0a3622;
+    --danger: #dc3545;
+    --mark: #fff3b0;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: var(--fg);
+    background: var(--bg);
+}
+
+    .ar-app.ar-dark {
+        --bg: #0a121f;
+        --fg: #d8e2f0;
+        --card: #111d2f;
+        --tertiary: #16263b;
+        --border: #243549;
+        --muted: rgba(216, 226, 240, 0.65);
+        --primary: #4d9fff;
+        --primary-hover: #7ab8ff;
+        --sidebar-from: #060c16;
+        --sidebar-to: #0e1f38;
+        --warn-bg: #332701;
+        --warn-fg: #ffda6a;
+        --warn-border: #997404;
+        --ok-bg: #051b11;
+        --ok-fg: #75b798;
+        --danger: #ea868f;
+        --mark: #5c4a00;
+    }
+
+.ar-sidebar {
+    width: 11.5rem;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background-image: linear-gradient(180deg, var(--sidebar-from) 0%, var(--sidebar-to) 70%);
+    color: #fff;
+}
+
+.ar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 3.5rem;
+    padding: 0 1rem;
+    font: inherit;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.4);
+    border: 0;
+    cursor: pointer;
+    text-align: left;
+}
+
+.ar-brand-logo {
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
+    background-color: #fff;
+    -webkit-mask: url("../img/demos/applyraven/raven-logo.svg") no-repeat center / contain;
+    mask: url("../img/demos/applyraven/raven-logo.svg") no-repeat center / contain;
+}
+
+.ar-wordmark {
+    font-size: 1.02rem;
+    white-space: nowrap;
+    letter-spacing: 0.04em;
+    font-weight: 300;
+    text-transform: uppercase;
+}
+
+.ar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1rem 0.75rem;
+}
+
+.ar-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 2.75rem;
+    padding: 0 0.85rem;
+    font: inherit;
+    font-size: 0.9rem;
+    color: #d7d7d7;
+    background: none;
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+    text-align: left;
+}
+
+    .ar-nav-link:hover {
+        color: #fff;
+        background: rgba(255, 255, 255, 0.1);
+    }
+
+    .ar-nav-link.active {
+        color: #fff;
+        background: rgba(255, 255, 255, 0.37);
+    }
+
+.ar-nav-badge {
+    margin-left: 0.2rem;
+}
+
+.ar-nav-footer {
+    margin-top: auto;
+    padding: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.ar-nav-user {
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.7);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 0.5rem;
+}
+
+.ar-nav-footer-row {
+    display: flex;
+    justify-content: space-between;
+}
+
+.ar-nav-btn {
+    font: inherit;
+    font-size: 0.8rem;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+}
+
+    .ar-nav-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+
+.ar-content {
+    flex: 1;
+    min-width: 0;
+    container-type: inline-size;
+    overflow-y: auto;
+    padding: 1.25rem 1.5rem 2rem;
+    scrollbar-width: thin;
+}
+
+/* ── 3) App components ── */
+
+.ar-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+}
+
+.ar-h3 {
+    font-size: 1.6rem;
+    font-weight: 500;
+    margin: 0 0 1rem;
+}
+
+.ar-app h5 {
+    font-size: 1.1rem;
+    font-weight: 500;
+    margin: 0 0 0.5rem;
+}
+
+.ar-muted { color: var(--muted); }
+.ar-small { font-size: 0.82rem; }
+.ar-strong { font-weight: 600; }
+.ar-error { color: var(--danger); margin-top: 0.3rem; }
+.ar-form-text { font-size: 0.8rem; color: var(--muted); margin-top: 0.35rem; }
+
+.ar-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    padding: 1rem 1.1rem;
+    margin-bottom: 1rem;
+}
+
+.ar-card-warn {
+    border-color: var(--warn-border);
+}
+
+.ar-section {
+    margin-bottom: 1.25rem;
+}
+
+.ar-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+    .ar-card-head h5,
+    .ar-card-head h2 {
+        margin: 0;
+    }
+
+.ar-link {
+    font: inherit;
+    color: var(--primary);
+    background: none;
+    border: 0;
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+    text-align: left;
+}
+
+    .ar-link:hover { color: var(--primary-hover); }
+
+.ar-link-danger { color: var(--danger); }
+
+.ar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    font: inherit;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    padding: 0.4rem 0.8rem;
+    border-radius: 0.375rem;
+    border: 1px solid transparent;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+    .ar-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+.ar-btn-sm {
+    font-size: 0.8rem;
+    padding: 0.2rem 0.55rem;
+}
+
+.ar-btn-primary {
+    color: #fff;
+    background: #1b6ec2;
+    border-color: #1861ac;
+}
+
+    .ar-btn-primary:hover:not(:disabled) { background: #14528f; }
+
+.ar-btn-success {
+    color: #fff;
+    background: #198754;
+    border-color: #157347;
+}
+
+.ar-btn-outline {
+    color: var(--muted);
+    background: transparent;
+    border-color: var(--border);
+}
+
+    .ar-btn-outline:hover:not(:disabled) {
+        color: var(--fg);
+        background: var(--tertiary);
+    }
+
+.ar-btn-outline-primary {
+    color: var(--primary);
+    background: transparent;
+    border-color: var(--primary);
+}
+
+    .ar-btn-outline-primary:hover:not(:disabled) {
+        color: #fff;
+        background: var(--primary);
+    }
+
+.ar-btn-outline-danger {
+    color: var(--danger);
+    background: transparent;
+    border-color: var(--danger);
+}
+
+    .ar-btn-outline-danger:hover:not(:disabled) {
+        color: #fff;
+        background: var(--danger);
+    }
+
+.ar-input,
+.ar-select {
+    width: 100%;
+    font: inherit;
+    font-size: 0.88rem;
+    color: var(--fg);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    padding: 0.4rem 0.65rem;
+}
+
+    .ar-input:focus,
+    .ar-select:focus {
+        outline: none;
+        border-color: #86b7fe;
+        box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+    }
+
+textarea.ar-input { resize: vertical; }
+
+.ar-select {
+    width: auto;
+    padding-right: 1.5rem;
+}
+
+.ar-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ar-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 0.35em 0.6em;
+    border-radius: 0.375rem;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.ar-badge-danger { color: #fff; background: #dc3545; border-radius: 50rem; }
+.ar-badge-warning { color: #000; background: #ffc107; }
+.ar-badge-success { color: #fff; background: #198754; }
+.ar-badge-primary { color: #fff; background: #1b6ec2; }
+.ar-badge-info { color: #000; background: #6dd5ed; }
+.ar-badge-secondary { color: #fff; background: #6c757d; }
+.ar-badge-light { color: var(--fg); background: var(--tertiary); border: 1px solid var(--border); }
+
+/* Fit tiers: perfect, high, mid, low, poor. */
+.ar-fit {
+    display: inline-block;
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 0.4em 0.7em;
+    border-radius: 50rem;
+    border: 0;
+    white-space: nowrap;
+}
+
+.ar-fit-perfect { color: #fff; background: #198754; }
+.ar-fit-high { color: #fff; background: #20a07a; }
+.ar-fit-mid { color: #000; background: #ffc107; }
+.ar-fit-low { color: #fff; background: #e67e22; }
+.ar-fit-poor { color: #fff; background: #8a94a3; }
+
+.ar-fit-btn {
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.ar-alert {
+    border-radius: 0.375rem;
+    padding: 0.6rem 0.9rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--border);
+}
+
+.ar-alert-success {
+    color: var(--ok-fg);
+    background: var(--ok-bg);
+    border-color: transparent;
+}
+
+.ar-alert-light {
+    background: var(--card);
+}
+
+.ar-spinner {
+    display: inline-block;
+    width: 0.9rem;
+    height: 0.9rem;
+    border: 0.15em solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: ar-spin 0.75s linear infinite;
+    vertical-align: -0.125em;
+}
+
+.ar-spinner-sm { width: 0.75rem; height: 0.75rem; }
+.ar-spinner-lg { width: 2rem; height: 2rem; color: var(--primary); }
+
+@keyframes ar-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Home */
+.ar-dash-steps {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+    .ar-dash-steps li {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.6rem;
+    }
+
+.ar-tick {
+    display: grid;
+    place-items: center;
+    width: 1.3rem;
+    height: 1.3rem;
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+    border: 2px solid var(--border);
+    border-radius: 50%;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+    .ar-tick.done {
+        color: #fff;
+        background: #198754;
+        border-color: #198754;
+    }
+
+.ar-attention {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.ar-attention-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--border);
+    padding: 0.65rem 0.25rem;
+    cursor: pointer;
+}
+
+    .ar-attention li:first-child .ar-attention-item { border-top: 0; }
+    .ar-attention-item:hover { background: var(--tertiary); }
+
+.ar-attention-action {
+    color: var(--primary);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ar-pipeline {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.ar-stage-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    font: inherit;
+    color: inherit;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    padding: 0.85rem 0.5rem;
+    cursor: pointer;
+}
+
+    .ar-stage-tile:hover { border-color: var(--primary); }
+
+.ar-stage-count {
+    font-size: 1.6rem;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.ar-stage-label {
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+/* Find jobs */
+.ar-feed-search {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    margin-bottom: 0.4rem;
+}
+
+.ar-feed-count { margin-bottom: 0.75rem; }
+
+.ar-feed-card {
+    display: flex;
+    gap: 1rem;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 0.9rem 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.ar-feed-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.ar-feed-title {
+    margin: 0;
+    font-size: 1.02rem;
+}
+
+    .ar-feed-title button {
+        font: inherit;
+        font-weight: 600;
+        color: var(--primary);
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        text-align: left;
+    }
+
+.ar-feed-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.85rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin: 0.2rem 0 0.35rem;
+}
+
+.ar-chip-remote {
+    color: #0a58ca;
+    font-weight: 600;
+}
+
+.ar-dark .ar-chip-remote { color: #6ea8fe; }
+
+.ar-feed-fit { margin-bottom: 0.4rem; }
+
+.ar-feed-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    flex-shrink: 0;
+}
+
+.ar-skills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.ar-skill {
+    font-size: 0.76rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: 50rem;
+    background: var(--tertiary);
+    border: 1px solid var(--border);
+}
+
+.ar-skill-match {
+    color: var(--ok-fg);
+    background: var(--ok-bg);
+    border-color: transparent;
+}
+
+.ar-skill-gap,
+.ar-skill-flag {
+    color: var(--warn-fg);
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+}
+
+.ar-skill-flag { border-style: dashed; }
+
+.ar-jd {
+    white-space: pre-wrap;
+    font-family: inherit;
+    font-size: 0.83rem;
+    background: var(--tertiary);
+    border-radius: 0.375rem;
+    padding: 0.75rem 0.9rem;
+    margin: 0.6rem 0 0;
+}
+
+/* Applications */
+.ar-import {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.ar-import-samples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.75rem;
+    margin-top: 0.5rem;
+    word-break: break-all;
+}
+
+.ar-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 0.75rem;
+}
+
+.ar-tab {
+    font: inherit;
+    font-size: 0.88rem;
+    color: var(--primary);
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 0.375rem 0.375rem 0 0;
+    padding: 0.45rem 0.8rem;
+    margin-bottom: -1px;
+    cursor: pointer;
+}
+
+    .ar-tab.active {
+        color: var(--fg);
+        background: var(--card);
+        border-color: var(--border) var(--border) var(--card);
+    }
+
+.ar-tab-count {
+    font-size: 0.75rem;
+    color: var(--muted);
+}
+
+.ar-app-list {
+    display: flex;
+    flex-direction: column;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+}
+
+.ar-app-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--border);
+    padding: 0.75rem 1rem;
+    cursor: pointer;
+}
+
+    .ar-app-row:first-child { border-top: 0; }
+    .ar-app-row:hover { background: var(--tertiary); }
+
+.ar-app-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.ar-app-title {
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.ar-app-side {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.35rem;
+}
+
+/* Questions */
+.ar-q + .ar-q {
+    margin-top: 1.1rem;
+    padding-top: 1rem;
+    border-top: 1px dashed var(--border);
+}
+
+.ar-q-label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.35rem;
+}
+
+.ar-q-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+/* Profile */
+.ar-contact {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1.25rem;
+    margin: 0;
+}
+
+    .ar-contact dt { color: var(--muted); }
+    .ar-contact dd { margin: 0; }
+
+.ar-profile-job + .ar-profile-job { margin-top: 0.9rem; }
+
+.ar-profile-job ul {
+    margin: 0.35rem 0 0;
+    padding-left: 1.2rem;
+}
+
+.ar-fact-new {
+    background: var(--ok-bg);
+    border-radius: 0.25rem;
+}
+
+/* Application page */
+.ar-back { margin-bottom: 1rem; }
+
+.ar-processing {
+    text-align: center;
+    padding: 3rem 0;
+}
+
+.ar-vd-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+/* The site styles bare h1 elsewhere (Landing.css); the app's headings take its own colours. */
+.ar-app h1,
+.ar-app h2,
+.ar-app h3,
+.ar-app h4,
+.ar-app h5 {
+    color: inherit;
+    letter-spacing: normal;
+    line-height: 1.25;
+}
+
+.ar-vd-title {
+    font-size: 1.45rem;
+    font-weight: 500;
+    margin: 0 0 0.2rem;
+}
+
+.ar-vd-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ar-vd-header + .ar-alert { margin-top: 0.75rem; }
+
+.ar-jd-details { margin-top: 0.75rem; }
+
+    .ar-jd-details summary { cursor: pointer; }
+
+.ar-stepper {
+    list-style: none;
+    display: flex;
+    gap: 0.5rem;
+    padding: 0;
+    margin: 1.25rem 0;
+}
+
+.ar-stepper-item {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 3px solid var(--border);
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+    .ar-stepper-item.current {
+        color: var(--fg);
+        font-weight: 600;
+        border-color: var(--primary);
+    }
+
+    .ar-stepper-item.done { border-color: #198754; }
+
+.ar-stepper-dot {
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    flex-shrink: 0;
+    border-radius: 50%;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background: var(--tertiary);
+    border: 1px solid var(--border);
+}
+
+.current .ar-stepper-dot { color: #fff; background: var(--primary); border-color: var(--primary); }
+.done .ar-stepper-dot { color: #fff; background: #198754; border-color: #198754; }
+
+.ar-vd-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.ar-step-title {
+    font-size: 1.15rem;
+    font-weight: 500;
+    margin: 0 0 0.6rem;
+}
+
+.ar-apply {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.ar-regen-sections {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.ar-progress-head {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.3rem;
+}
+
+.ar-progress {
+    height: 0.75rem;
+    border-radius: 0.375rem;
+    background: var(--tertiary);
+    overflow: hidden;
+}
+
+.ar-progress-bar {
+    height: 100%;
+    background-color: var(--primary);
+    background-image: linear-gradient(45deg, rgba(255, 255, 255, 0.15) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, 0.15) 50%, rgba(255, 255, 255, 0.15) 75%, transparent 75%, transparent);
+    background-size: 1rem 1rem;
+    animation: ar-stripes 1s linear infinite;
+    transition: width 0.4s ease;
+}
+
+@keyframes ar-stripes {
+    from { background-position: 1rem 0; }
+    to { background-position: 0 0; }
+}
+
+.ar-progress-stages {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    padding: 0;
+    margin: 0.5rem 0 0;
+    color: var(--muted);
+}
+
+    .ar-progress-stages li {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+    }
+
+    .ar-progress-stages .done { color: #198754; }
+    .ar-progress-stages .running { color: var(--fg); font-weight: 600; }
+
+.ar-cv-section.flagged {
+    border-left: 4px solid #ffc107;
+}
+
+.ar-cv-section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+    .ar-cv-section-title h3 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+    }
+
+.ar-cv-issues {
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    border: 1px solid var(--warn-border);
+    border-radius: 0.375rem;
+    padding: 0.55rem 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+    .ar-cv-issues ul {
+        list-style: none;
+        margin: 0.25rem 0 0;
+        padding: 0;
+    }
+
+    .ar-cv-issues li {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.2rem 0;
+    }
+
+.ar-cv-issue-actions {
+    display: flex;
+    gap: 0.6rem;
+    flex-shrink: 0;
+}
+
+.ar-cv-text { margin: 0; }
+
+.ar-app mark {
+    color: inherit;
+    background: var(--mark);
+    border-radius: 0.15rem;
+    padding: 0 0.1rem;
+}
+
+.ar-cv-job + .ar-cv-job { margin-top: 0.85rem; }
+
+.ar-cv-bullets {
+    margin: 0.25rem 0 0;
+    padding-left: 1.2rem;
+}
+
+.ar-editor { margin-top: 0.25rem; }
+
+.ar-allclear strong { margin-right: 0.25rem; }
+
+/* ── 4) Inspector ── */
+
+.ar-inspector {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.9rem 1rem;
+    font-size: 0.84rem;
+    color: rgba(215, 228, 250, 0.92);
+    background: rgba(8, 18, 36, 0.82);
+    border: 1px solid rgba(110, 170, 255, 0.22);
+    border-radius: 0.6rem;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(110, 170, 255, 0.3) transparent;
+}
+
+.ar-insp-head h2 {
+    margin: 0;
+    font-size: 1rem;
+    color: #fff;
+}
+
+.ar-insp-head p {
+    margin: 0.1rem 0 0.75rem;
+    color: rgba(180, 200, 235, 0.8);
+}
+
+.ar-insp-block {
+    border-top: 1px solid rgba(110, 170, 255, 0.18);
+    padding-top: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+    .ar-insp-block h3 {
+        margin: 0 0 0.3rem;
+        font-size: 0.9rem;
+        color: #cfe3ff;
+    }
+
+    .ar-insp-block p { margin: 0 0 0.5rem; }
+
+.ar-insp-dim { color: rgba(170, 190, 225, 0.7); }
+
+.ar-insp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.ar-insp-open {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    font: inherit;
+    color: #e6efff;
+    text-align: left;
+    background: rgba(110, 170, 255, 0.08);
+    border: 1px solid rgba(110, 170, 255, 0.3);
+    border-radius: 0.4rem;
+    padding: 0.4rem 0.6rem;
+    cursor: pointer;
+}
+
+    .ar-insp-open:hover { background: rgba(110, 170, 255, 0.2); }
+
+.ar-insp-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 0.4rem;
+}
+
+    .ar-insp-table th,
+    .ar-insp-table td {
+        text-align: left;
+        padding: 0.25rem 0.3rem;
+        border-bottom: 1px solid rgba(110, 170, 255, 0.12);
+    }
+
+    .ar-insp-table td:last-child {
+        white-space: nowrap;
+    }
+
+    .ar-insp-table th {
+        font-weight: 600;
+        color: rgba(170, 190, 225, 0.8);
+    }
+
+.ar-inspector .ok { color: #6fe0a4; }
+.ar-inspector .warn { color: #ffd166; }
+.ar-inspector .bad { color: #ff8a8a; }
+
+.ar-insp-claims {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+    .ar-insp-claims li {
+        padding: 0.45rem 0.55rem;
+        border-radius: 0.35rem;
+        border-left: 3px solid #3fae7a;
+        background: rgba(255, 255, 255, 0.03);
+        color: rgba(215, 228, 250, 0.92);
+    }
+
+        .ar-insp-claims li.warn { border-left-color: #ffc107; background: rgba(255, 193, 7, 0.07); }
+        .ar-insp-claims li.bad { border-left-color: #ff6b6b; background: rgba(255, 107, 107, 0.08); }
+
+.ar-insp-claim-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+}
+
+.ar-insp-verdict { font-weight: 700; }
+
+.ar-insp-claim {
+    margin: 0.15rem 0;
+    color: #fff;
+}
+
+.ar-insp-plain {
+    margin: 0.5rem 0 0;
+}
+
+    .ar-insp-plain summary {
+        cursor: pointer;
+        color: #6fe0a4;
+    }
+
+    .ar-insp-plain ul {
+        margin: 0.4rem 0 0;
+        padding-left: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        color: rgba(200, 215, 240, 0.85);
+    }
+
+.ar-insp-evidence {
+    font-size: 0.76rem;
+    color: rgba(170, 190, 225, 0.8);
+}
+
+/* ── 5) About and the CV preview ── */
+
+.ar-about {
+    max-width: 1100px;
+    margin: 2.5rem auto 0;
+}
+
+    .ar-about h2 {
+        font-size: 1.5rem;
+        color: #fff;
+        margin: 0 0 0.6rem;
+    }
+
+    .ar-about a:not(.ar-pill) { color: #8fc2ff; }
+
+.ar-lede {
+    font-size: 1rem;
+    line-height: 1.65;
+    max-width: 62rem;
+}
+
+.ar-about-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1.25rem;
+}
+
+.ar-about-card {
+    padding: 1rem 1.1rem;
+    background: rgba(8, 18, 36, 0.72);
+    border: 1px solid rgba(110, 170, 255, 0.22);
+    border-radius: 0.75rem;
+}
+
+    .ar-about-card h3 {
+        margin: 0 0 0.5rem;
+        font-size: 1rem;
+        color: #cfe3ff;
+    }
+
+    .ar-about-card ul {
+        margin: 0;
+        padding-left: 1.1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        font-size: 0.9rem;
+        line-height: 1.5;
+    }
+
+.ar-about-cta {
+    margin-top: 1.5rem;
+    text-align: center;
+}
+
+.ar-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    background: rgba(0, 0, 0, 0.6);
+}
+
+.ar-modal {
+    width: min(46rem, 100%);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: #2a2f3a;
+    border-radius: 0.6rem;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+.ar-modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.6rem 1rem;
+    font-size: 0.85rem;
+    color: #e8edf5;
+    background: #1d2129;
+}
+
+.ar-modal-close {
+    font-size: 1.4rem;
+    line-height: 1;
+    color: #e8edf5;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.ar-modal-warn {
+    padding: 0.5rem 1rem;
+    font-size: 0.82rem;
+    color: #664d03;
+    background: #fff3cd;
+}
+
+.ar-paper {
+    margin: 1rem;
+    padding: 2rem 2.25rem;
+    overflow-y: auto;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: #1a1a1a;
+    background: #fff;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+}
+
+    .ar-paper h1 {
+        margin: 0;
+        font-size: 1.6rem;
+        color: #15467f;
+    }
+
+    .ar-paper h2 {
+        margin: 1rem 0 0.35rem;
+        font-size: 0.85rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #15467f;
+        border-bottom: 1px solid #cdd9e8;
+    }
+
+    .ar-paper p { margin: 0; }
+
+    .ar-paper ul {
+        margin: 0.2rem 0 0;
+        padding-left: 1.1rem;
+    }
+
+.ar-paper-contact { color: #555; }
+
+.ar-paper-job + .ar-paper-job { margin-top: 0.5rem; }
+
+.ar-paper-job-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+/* The app's own breakpoints follow its content width, not the window's. */
+@container (max-width: 760px) {
+    .ar-vd-layout { grid-template-columns: 1fr; }
+    .ar-feed-card { flex-direction: column; gap: 0.6rem; }
+    .ar-feed-actions { flex-direction: row; }
+    .ar-stepper-label { font-size: 0.78rem; }
+}
+
+@container (max-width: 520px) {
+    .ar-pipeline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@container (max-width: 420px) {
+    .ar-stepper { flex-wrap: wrap; }
+    .ar-stepper-item { flex: 1 1 45%; }
+    .ar-app-row { flex-direction: column; align-items: flex-start; }
+    .ar-app-side { justify-content: flex-start; }
+    .ar-import { flex-direction: column; }
+}
+
+/* ── Narrow screens: stack the inspector under the app and let the page scroll. ── */
+
+@media (max-width: 1100px) {
+    .ar-stage {
+        height: auto;
+        min-height: 0;
+    }
+
+    .ar-workbench { grid-template-columns: 1fr; }
+    .ar-browser { height: 82vh; min-height: 560px; }
+    .ar-inspector { max-height: 60vh; }
+    .ar-about-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 800px) {
+    .ar-sidebar { width: 10rem; }
+    .ar-brand { padding: 0 0.6rem; }
+    .ar-wordmark { font-size: 0.95rem; }
+    .ar-content { padding: 1rem; }
+}
+
+@media (max-width: 560px) {
+    .ar-app { flex-direction: column; }
+    .ar-sidebar { width: auto; }
+    .ar-nav { flex-direction: row; flex-wrap: wrap; padding: 0.5rem; }
+    .ar-nav-link { height: 2.2rem; }
+    .ar-nav-footer { display: none; }
+    .ar-stepper { flex-wrap: wrap; }
+}

@@ -1,0 +1,106 @@
+@inject LabelDataService Data
+@inject IJSRuntime JS
+@* FrmPedidos: label batches ordered by store staff. Select one or more and Accept to load
+   their labels; loading marks them printed. *@
+
+<MdnDialog Title="Label orders" Width="640" OnAccept="Accept" OnCancel="() => OnClose.InvokeAsync(null)">
+    <div class="mdn-grid mdn-grid-dialog" tabindex="0" role="grid" aria-multiselectable="true" aria-label="Label orders"
+         @onkeydown="OnGridKey" @ref="_grid">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col" style="width:44%">Ordered by</th>
+                    <th scope="col" style="width:18%">Total labels</th>
+                    <th scope="col">Order date</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (_orders.Count == 0)
+                {
+                    <tr class="mdn-grid-empty"><td colspan="3">There are no orders waiting to be printed.</td></tr>
+                }
+                @for (var i = 0; i < _orders.Count; i++)
+                {
+                    var index = i;
+                    var order = _orders[i];
+                    <tr role="row" aria-selected="@_selected.Contains(order)"
+                        class="@(_selected.Contains(order) ? "mdn-selected" : "") @(index == _focus ? "mdn-focused" : "")"
+                        @onclick="e => Click(index, e)">
+                        <td>@order.OrderedBy</td>
+                        <td class="mdn-num">@order.TotalLabels</td>
+                        <td>@LongDate(order.Date)@(order.Printed ? " (printed)" : "")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</MdnDialog>
+
+@code {
+    private List<LabelOrder> _orders = [];
+    private readonly HashSet<LabelOrder> _selected = [];
+    private int _focus = -1, _anchor = -1;
+    private ElementReference _grid;
+
+    [Parameter] public bool IncludePrinted { get; set; }
+    [Parameter] public EventCallback<List<LabelRow>?> OnClose { get; set; }
+
+    protected override void OnInitialized() => _orders = Data.Orders(IncludePrinted);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("MdnLabels.gridKeys", _grid);
+    }
+
+    private void Click(int index, MouseEventArgs e)
+    {
+        var order = _orders[index];
+        if (e.CtrlKey || e.MetaKey)
+        {
+            if (!_selected.Add(order)) _selected.Remove(order);
+            _anchor = index;
+        }
+        else if (e.ShiftKey && _anchor >= 0)
+        {
+            SelectRange(_anchor, index);
+        }
+        else
+        {
+            _selected.Clear();
+            _selected.Add(order);
+            _anchor = index;
+        }
+        _focus = index;
+    }
+
+    private void SelectRange(int from, int to)
+    {
+        _selected.Clear();
+        for (var i = Math.Min(from, to); i <= Math.Max(from, to); i++) _selected.Add(_orders[i]);
+    }
+
+    private void OnGridKey(KeyboardEventArgs e)
+    {
+        if (_orders.Count == 0) return;
+        if (e.Key == "a" && (e.CtrlKey || e.MetaKey))
+        {
+            _selected.UnionWith(_orders);
+            return;
+        }
+        if (e.Key is not ("ArrowUp" or "ArrowDown")) return;
+
+        var next = Math.Clamp(_focus + (e.Key == "ArrowUp" ? -1 : 1), 0, _orders.Count - 1);
+        if (e.ShiftKey && _anchor >= 0) SelectRange(_anchor, next);
+        else
+        {
+            _selected.Clear();
+            _selected.Add(_orders[next]);
+            _anchor = next;
+        }
+        _focus = next;
+    }
+
+    // Accept with nothing selected loads nothing, as in the original.
+    private Task Accept() =>
+        OnClose.InvokeAsync(Data.TakeOrders(_orders.Where(_selected.Contains)));
+}

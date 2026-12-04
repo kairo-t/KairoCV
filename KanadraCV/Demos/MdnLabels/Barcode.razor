@@ -1,0 +1,23 @@
+@* A Code 128 barcode as SVG bars with a 10-module quiet zone either side. It stretches to
+   fill its box, so the parent sets the size (in mm on the labels). *@
+<svg class="mdn-barcode-bars" viewBox="@_viewBox" preserveAspectRatio="none" role="img" aria-label="Barcode @Value">
+    <path d="@_path" />
+</svg>
+
+@code {
+    private const int QuietZone = 10;
+    private string? _encoded;
+    private string _path = "";
+    private string _viewBox = "0 0 1 1";
+
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+
+    protected override void OnParametersSet()
+    {
+        if (_encoded == Value) return;
+        _encoded = Value;
+        var (path, modules) = Code128.SvgPath(Value);
+        _path = path;
+        _viewBox = $"{-QuietZone} 0 {modules + 2 * QuietZone} 1";
+    }
+}

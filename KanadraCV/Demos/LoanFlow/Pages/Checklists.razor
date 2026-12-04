@@ -1,0 +1,178 @@
+@page "/demos/loanflow/checklists"
+@page "/demos/loanflow/checklists/{loanId:int}"
+@inject DemoDataService Data
+@inject NavigationManager Nav
+
+<PageTitle>LoanFlow Demo - Checklist Interface</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <p class="page-eyebrow">Monitoring</p>
+        <h1 class="page-title mb-1">Checklist Interface</h1>
+        <p class="page-subtitle mb-0">Monitor and tick off checklist items across loans.</p>
+    </div>
+    <a class="lf-btn lf-btn-outline-secondary" href="/demos/loanflow/checklist-admin">
+        <i class="bi bi-gear me-1"></i>Checklist Admin
+    </a>
+</div>
+
+@{
+    var loans = Data.Loans;
+}
+
+<div class="card-panel mb-3">
+    <div class="card-body py-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-md-3 col-sm-12 col-12">
+                <select class="lf-select" value="@selectedLoanId" @onchange="OnLoanChanged">
+                    @foreach (var l in loans)
+                    {
+                        <option value="@l.SimpleId">@l.SimpleId — @l.BorrowerLastName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4 col-sm-6 col-6">
+                <input class="lf-input" placeholder="Search checklist items" value="@searchText" @oninput="OnSearch" />
+            </div>
+            <div class="col-md-2 col-sm-3 col-3">
+                <select class="lf-select" value="@selectedTemplateId" @onchange="OnTemplateChanged">
+                    <option value="">All templates</option>
+                    @foreach (var t in Data.Templates)
+                    {
+                        <option value="@t.Id">@t.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-3 col-3 d-md-flex justify-content-md-end">
+                <div class="lf-check lf-switch">
+                    <input class="lf-check-input" type="checkbox" id="compact-toggle" checked="@isCompact" @onchange="OnCompactChanged" />
+                    <label class="lf-check-label small-note" for="compact-toggle">Compact</label>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@{
+    var loan = Data.GetLoan(selectedLoanId);
+    var filtered = loan is null
+        ? new List<(DemoLoanChecklist Checklist, List<DemoChecklistItem> Items)>()
+        : loan.Checklists
+            .Where(c => string.IsNullOrEmpty(selectedTemplateId) || c.TemplateId.ToString() == selectedTemplateId)
+            .Select(c => (Checklist: c, Items: c.Items.Where(i => string.IsNullOrWhiteSpace(searchText) || i.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase) || i.Owner.Contains(searchText, StringComparison.OrdinalIgnoreCase)).ToList()))
+            .Where(x => x.Items.Count > 0)
+            .ToList();
+}
+
+@if (loan == null)
+{
+    <div class="card-panel"><div class="card-body empty-state"><i class="bi bi-question-circle"></i>Select a loan above.</div></div>
+}
+else
+{
+    <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+        <span class="h4 mb-0">Loan <span class="code-chip">@loan.SimpleId</span></span>
+        <span class="text-muted small">@loan.BorrowerLastName · @loan.Channel · @Money(loan.Amount)</span>
+        <a href="@LoanHref(loan.SimpleId)" class="lf-btn lf-btn-sm lf-btn-outline-secondary ms-auto"><i class="bi bi-box-arrow-up-right me-1"></i>Loan detail</a>
+    </div>
+
+    @if (filtered.Count == 0)
+    {
+        <div class="card-panel"><div class="card-body empty-state"><i class="bi bi-filter-circle"></i>No checklist items match your filters.</div></div>
+    }
+    else
+    {
+        @if (isCompact)
+        {
+            <div class="card-panel">
+                <div class="card-body p-2">
+                    @foreach (var f in filtered)
+                    {
+                        foreach (var item in f.Items)
+                        {
+                            <label class="compact-row @(item.Complete ? "done" : "")" @onclick="() => Toggle(item.Id, f.Checklist.TemplateId)">
+                                <input type="checkbox" class="decoration-check" checked="@item.Complete" tabindex="-1" aria-hidden="true" />
+                                <span class="flex-grow-1 text-truncate">@item.Title</span>
+                                <span class="small-note">@f.Checklist.TemplateName</span>
+                            </label>
+                        }
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="row g-3">
+                @foreach (var f in filtered)
+                {
+                    <div class="col-lg-6">
+                        <div class="card-panel h-100">
+                            <div class="card-head">
+                                <h5>@f.Checklist.TemplateName</h5>
+                                <StatusBadge Status="@f.Checklist.Status" />
+                            </div>
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between small-note mb-2">
+                                    <span>@f.Checklist.Completed/@f.Checklist.Total items</span>
+                                    <span>@(f.Checklist.Total == 0 ? 0 : (int)Math.Round(100.0 * f.Checklist.Completed / f.Checklist.Total))%</span>
+                                </div>
+                                @foreach (var item in f.Items)
+                                {
+                                    <div class="checklist-item @(item.Complete ? "done" : "")" @onclick="() => Toggle(item.Id, f.Checklist.TemplateId)">
+                                        <input type="checkbox" class="lf-check-input mt-0 decoration-check" checked="@item.Complete" tabindex="-1" aria-hidden="true" />
+                                        <span class="item-title">@item.Title</span>
+                                        <span class="item-owner">@item.Owner</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+}
+
+@code {
+    [Parameter] public int? LoanId { get; set; }
+
+    private string selectedTemplateId = "";
+    private string searchText = "";
+    private bool isCompact = false;
+    private int selectedLoanId = 0;
+
+    protected override void OnInitialized()
+    {
+        var loans = Data.Loans;
+        selectedLoanId = LoanId ?? (loans.Count > 0 ? loans[0].SimpleId : 0);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (LoanId.HasValue && LoanId.Value != selectedLoanId)
+        {
+            selectedLoanId = LoanId.Value;
+        }
+    }
+
+    private void OnLoanChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var id))
+        {
+            selectedLoanId = id;
+            Nav.NavigateTo(ChecklistsHref(id));
+        }
+    }
+
+    private void OnSearch(ChangeEventArgs e) => searchText = e.Value?.ToString() ?? "";
+
+    private void OnTemplateChanged(ChangeEventArgs e) => selectedTemplateId = e.Value?.ToString() ?? "";
+
+    private void OnCompactChanged(ChangeEventArgs e) => isCompact = (bool)(e.Value ?? false);
+
+    private void Toggle(int itemId, int templateId)
+    {
+        Data.ToggleChecklistItem(selectedLoanId, templateId, itemId);
+        // no state stored besides service; re-read on render via onchange
+    }
+}

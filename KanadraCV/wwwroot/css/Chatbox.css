@@ -1,0 +1,451 @@
+/* ── Chat window ────────────────────────────────────────────────
+   Position and size are set inline by wwwroot/js/ChatBox.js
+   (drag, resize, maximize). The values below are fallbacks. */
+.chatwin {
+    --cw-accent: 180, 120, 255;
+    --cw-text: rgba(228, 220, 245, 0.92);
+    --cw-muted: rgba(200, 185, 230, 0.6);
+    --cw-line: rgba(var(--cw-accent), 0.14);
+
+    position: fixed;
+    box-sizing: border-box;
+    right: 1.5rem;
+    bottom: 1.5rem;
+    width: 380px;
+    height: 560px;
+    z-index: 1000;
+
+    display: none;
+    flex-direction: column;
+    background: rgba(16, 6, 15, 0.97);
+    backdrop-filter: blur(18px) saturate(1.2);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    border: 1px solid var(--cw-line);
+    border-radius: 14px;
+    box-shadow:
+        0 24px 60px -12px rgba(0, 0, 0, 0.75),
+        0 0 0 1px rgba(0, 0, 0, 0.4),
+        0 0 40px rgba(var(--cw-accent), 0.06);
+    color: var(--cw-text);
+    font-size: 0.875rem;
+}
+
+.chatwin.open {
+    display: flex;
+    animation: chatwin-in 0.18s ease-out;
+}
+
+/* Programmatic moves (maximize, reset) glide; dragging and resizing never do. */
+.chatwin.is-animating {
+    transition: left 0.2s ease, top 0.2s ease, width 0.2s ease, height 0.2s ease;
+}
+
+.chatwin.is-dragging,
+.chatwin.is-resizing {
+    user-select: none;
+    box-shadow:
+        0 32px 80px -12px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(var(--cw-accent), 0.25),
+        0 0 40px rgba(var(--cw-accent), 0.1);
+}
+
+.chatwin.is-dragging .chatwin-titlebar { cursor: grabbing; }
+
+@keyframes chatwin-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+    to   { opacity: 1; transform: none; }
+}
+
+/* ── Title bar (drag handle) ──────────────────────────────────── */
+.chatwin-titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.55rem 0.5rem 0.55rem 0.95rem;
+    border-bottom: 1px solid var(--cw-line);
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: 14px 14px 0 0;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    flex-shrink: 0;
+}
+
+.chatwin-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.chatwin-status {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgb(var(--cw-accent));
+    box-shadow: 0 0 8px rgba(var(--cw-accent), 0.8);
+    align-self: center;
+    flex-shrink: 0;
+}
+
+.chatwin-name {
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: rgba(240, 232, 255, 0.95);
+}
+
+.chatwin-sub {
+    font-size: 0.75rem;
+    color: var(--cw-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chatwin-controls {
+    display: flex;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.chatwin-btn {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    color: rgba(210, 195, 240, 0.7);
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.chatwin-btn svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.chatwin-btn:hover {
+    background: rgba(var(--cw-accent), 0.12);
+    color: rgba(240, 230, 255, 1);
+}
+
+/* ── Messages ─────────────────────────────────────────────────── */
+.chatwin-messages {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 0.9rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(var(--cw-accent), 0.22) transparent;
+}
+
+.chatwin-messages::-webkit-scrollbar { width: 6px; }
+.chatwin-messages::-webkit-scrollbar-thumb {
+    background: rgba(var(--cw-accent), 0.22);
+    border-radius: 3px;
+}
+
+.chat-msg {
+    max-width: 86%;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    animation: chat-msg-in 0.2s ease-out;
+}
+
+@keyframes chat-msg-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: none; }
+}
+
+.chat-msg.user {
+    align-self: flex-end;
+    padding: 0.5rem 0.8rem;
+    background: rgba(var(--cw-accent), 0.18);
+    border: 1px solid rgba(var(--cw-accent), 0.22);
+    border-radius: 14px 14px 4px 14px;
+    color: rgba(245, 238, 255, 1);
+    white-space: pre-wrap;
+}
+
+.chat-msg.bot {
+    align-self: flex-start;
+    padding: 0.6rem 0.85rem;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 14px 14px 14px 4px;
+}
+
+.chat-msg.bot.error {
+    border-color: rgba(255, 120, 140, 0.25);
+    color: rgba(255, 200, 210, 0.9);
+}
+
+.chat-msg p {
+    margin: 0;
+    white-space: pre-line;
+}
+
+.chat-msg p + p,
+.chat-msg p + ul, .chat-msg p + ol,
+.chat-msg ul + p, .chat-msg ol + p {
+    margin-top: 0.55em;
+}
+
+.chat-msg ul,
+.chat-msg ol {
+    margin: 0;
+    padding-left: 1.2em;
+}
+
+.chat-msg li + li { margin-top: 0.2em; }
+.chat-msg li::marker { color: rgba(var(--cw-accent), 0.75); }
+
+.chat-msg a {
+    color: #cdb0ff;
+    text-decoration: underline;
+    text-decoration-color: rgba(205, 176, 255, 0.4);
+    text-underline-offset: 2px;
+    transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.chat-msg a:hover {
+    color: #ece0ff;
+    text-decoration-color: currentColor;
+}
+
+/* Typing indicator */
+.chat-msg.typing {
+    display: flex;
+    gap: 4px;
+    padding: 0.8rem 0.9rem;
+}
+
+.chat-msg.typing span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(var(--cw-accent), 0.8);
+    animation: chat-typing 1.3s infinite ease-in-out;
+}
+
+.chat-msg.typing span:nth-child(2) { animation-delay: 0.18s; }
+.chat-msg.typing span:nth-child(3) { animation-delay: 0.36s; }
+
+@keyframes chat-typing {
+    0%, 80%, 100% { transform: translateY(0) scale(0.75); opacity: 0.4; }
+    40%           { transform: translateY(-4px) scale(1); opacity: 1; }
+}
+
+/* Starter questions, shown under the greeting */
+.chat-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.1rem;
+}
+
+.chat-chip {
+    padding: 0.35rem 0.7rem;
+    background: transparent;
+    border: 1px solid rgba(var(--cw-accent), 0.28);
+    border-radius: 999px;
+    color: rgba(220, 205, 250, 0.9);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.chat-chip:hover {
+    background: rgba(var(--cw-accent), 0.12);
+    border-color: rgba(var(--cw-accent), 0.5);
+}
+
+/* ── Composer ─────────────────────────────────────────────────── */
+.chatwin-input {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.4rem;
+    margin: 0 0.75rem 0.75rem;
+    padding: 0.35rem 0.35rem 0.35rem 0.8rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(var(--cw-accent), 0.18);
+    border-radius: 12px;
+    flex-shrink: 0;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.chatwin-input:focus-within {
+    border-color: rgba(var(--cw-accent), 0.45);
+    box-shadow: 0 0 0 3px rgba(var(--cw-accent), 0.08);
+}
+
+.chatwin-input textarea {
+    flex: 1;
+    min-height: 22px;
+    max-height: 140px;
+    margin: 0.3rem 0;
+    padding: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    resize: none;
+    color: rgba(240, 232, 255, 1);
+    font: inherit;
+    line-height: 1.45;
+}
+
+.chatwin-input textarea::placeholder { color: rgba(200, 180, 235, 0.45); }
+
+.chatwin-send {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: none;
+    border-radius: 9px;
+    background: rgb(var(--cw-accent));
+    color: #1a0a1a;
+    cursor: pointer;
+    transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease;
+}
+
+.chatwin-send svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.chatwin-send:hover:not(:disabled) { background: rgb(200, 155, 255); }
+
+.chatwin-send:disabled {
+    background: rgba(var(--cw-accent), 0.18);
+    color: rgba(220, 205, 250, 0.45);
+    cursor: default;
+}
+
+/* Keyboard focus rings */
+.chatwin-btn:focus-visible,
+.chatwin-send:focus-visible,
+.chat-chip:focus-visible,
+.chat-toggle:focus-visible,
+.chat-msg a:focus-visible {
+    outline: 2px solid rgba(var(--cw-accent), 0.9);
+    outline-offset: 2px;
+}
+
+/* ── Resize handles ───────────────────────────────────────────── */
+.chatwin-resize {
+    position: absolute;
+    z-index: 1;
+    touch-action: none;
+}
+
+.chatwin-resize.n, .chatwin-resize.s { left: 12px; right: 12px; height: 8px; cursor: ns-resize; }
+.chatwin-resize.e, .chatwin-resize.w { top: 12px; bottom: 12px; width: 8px; cursor: ew-resize; }
+.chatwin-resize.n { top: -4px; }
+.chatwin-resize.s { bottom: -4px; }
+.chatwin-resize.e { right: -4px; }
+.chatwin-resize.w { left: -4px; }
+
+.chatwin-resize.ne, .chatwin-resize.nw,
+.chatwin-resize.se, .chatwin-resize.sw { width: 16px; height: 16px; }
+.chatwin-resize.ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.chatwin-resize.sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.chatwin-resize.nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.chatwin-resize.se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+
+/* Visible grip in the bottom-right corner */
+.chatwin-resize.se::after {
+    content: "";
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid rgba(var(--cw-accent), 0.35);
+    border-bottom: 1.5px solid rgba(var(--cw-accent), 0.35);
+    border-radius: 0 0 2px 0;
+}
+
+/* ── Launcher button ──────────────────────────────────────────── */
+.chat-toggle {
+    position: fixed;
+    right: 1.5rem;
+    bottom: 1.5rem;
+    z-index: 1000;
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid rgba(180, 120, 255, 0.3);
+    border-radius: 50%;
+    background: rgba(24, 8, 22, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: rgba(220, 200, 255, 1);
+    cursor: pointer;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(180, 120, 255, 0.15);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.chat-toggle svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+}
+
+.chat-toggle:hover {
+    transform: translateY(-2px);
+    border-color: rgba(180, 120, 255, 0.6);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6), 0 0 26px rgba(180, 120, 255, 0.3);
+}
+
+/* ── Small screens: a fixed bottom sheet, no drag or resize ──── */
+@media (max-width: 640px) {
+    .chatwin {
+        left: 0.5rem !important;
+        right: 0.5rem !important;
+        top: auto !important;
+        bottom: 0.5rem !important;
+        width: auto !important;
+        height: min(75vh, 560px) !important;
+        height: min(75dvh, 560px) !important;
+    }
+
+    .chatwin-titlebar { cursor: default; }
+    .chatwin-resize { display: none; }
+    .chatwin-btn[title="Reset size and position"] { display: none; }
+    .chatwin-input textarea { font-size: 16px; } /* stops iOS zooming on focus */
+
+    .chat-toggle { right: 1rem; bottom: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chatwin.open,
+    .chat-msg { animation: none; }
+    .chatwin.is-animating { transition: none; }
+}

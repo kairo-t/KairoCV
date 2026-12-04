@@ -1,0 +1,893 @@
+@page "/playground"
+@page "/playground/{Demo?}"
+@using System.Globalization
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Kairo T. - Playground</PageTitle>
+
+<div class="playground-wrapper">
+
+    <div class="playground-header">
+        <h1>Playground</h1>
+        <p class="playground-subhead">Interactive demos and experiments.</p>
+    </div>
+
+    <div class="tab-bar">
+        <button class="tab-btn @(_activeTab == "slime" ? "tab-active" : "")" @onclick='() => SwitchTab("slime")'>Slime Mold</button>
+        <button class="tab-btn @(_activeTab == "sn"    ? "tab-active" : "")" @onclick='() => SwitchTab("sn")'>Starry Night</button>
+        <button class="tab-btn @(_activeTab == "gv"    ? "tab-active" : "")" @onclick='() => SwitchTab("gv")'>Coord Systems</button>
+        <button class="tab-btn @(_activeTab == "ac"    ? "tab-active" : "")" @onclick='() => SwitchTab("ac")'>Pathfinding</button>
+        <button class="tab-btn @(_activeTab == "dr"    ? "tab-active" : "")" @onclick='() => SwitchTab("dr")'>Digit Recognizer</button>
+    </div>
+
+    <!-- ── Starry Night ──────────────────────────────────────────────────────── -->
+    <div class="demo-card @(_activeTab != "sn" ? "tab-hidden" : "")">
+        <div class="demo-card-header">
+            <h2>Starry Night</h2>
+            <p>A procedurally generated starry night with nebula clouds and constellations. Runs in WebGL.</p>
+            <button class="pg-btn pg-fs-btn" @onclick='() => Fullscreen("sn")' title="View fullscreen">⛶ Fullscreen</button>
+        </div>
+
+        <canvas @ref="_snCanvas" class="demo-canvas"></canvas>
+
+        <div class="controls-grid">
+            <div class="control-section">
+                <h3>Stars</h3>
+                <div class="slider-row">
+                    <label>Count</label>
+                    <input type="range" min="50" max="800" step="10" value="@_starCount" @onchange="OnStarCountChange" />
+                    <span>@_starCount</span>
+                </div>
+                <div class="slider-row">
+                    <label>Size</label>
+                    <input type="range" min="5" max="60" step="1" value="@_starSize" @oninput="@(e => OnFloatChange(e, v => _starSize = v))" />
+                    <span>@_starSize.ToString("F0")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Pulse Speed</label>
+                    <input type="range" min="0.1" max="6.0" step="0.1" value="@_pulseSpeed" @oninput="@(e => OnFloatChange(e, v => _pulseSpeed = v))" />
+                    <span>@_pulseSpeed.ToString("F1")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Pulse Amount</label>
+                    <input type="range" min="0.0" max="0.5" step="0.01" value="@_pulseIntensity" @oninput="@(e => OnFloatChange(e, v => _pulseIntensity = v))" />
+                    <span>@_pulseIntensity.ToString("F2")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Color R</label>
+                    <input type="range" min="0.0" max="1.0" step="0.01" value="@_starR" @oninput="@(e => OnFloatChange(e, v => _starR = v))" />
+                    <span class="color-swatch" style="background: rgb(@((int)(_starR*255)),@((int)(_starG*255)),@((int)(_starB*255)))"></span>
+                </div>
+                <div class="slider-row">
+                    <label>Color G</label>
+                    <input type="range" min="0.0" max="1.0" step="0.01" value="@_starG" @oninput="@(e => OnFloatChange(e, v => _starG = v))" />
+                    <span>@_starG.ToString("F2")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Color B</label>
+                    <input type="range" min="0.0" max="1.0" step="0.01" value="@_starB" @oninput="@(e => OnFloatChange(e, v => _starB = v))" />
+                    <span>@_starB.ToString("F2")</span>
+                </div>
+            </div>
+
+            <div class="control-section">
+                <h3>Nebula</h3>
+                <div class="slider-row">
+                    <label>Blob Size</label>
+                    <input type="range" min="0.05" max="0.50" step="0.01" value="@_nebulaRadius" @oninput="@(e => OnFloatChange(e, v => _nebulaRadius = v))" />
+                    <span>@_nebulaRadius.ToString("F2")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Softness</label>
+                    <input type="range" min="0.05" max="1.50" step="0.05" value="@_nebulaFeather" @oninput="@(e => OnFloatChange(e, v => _nebulaFeather = v))" />
+                    <span>@_nebulaFeather.ToString("F2")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Speed</label>
+                    <input type="range" min="0.1" max="5.0" step="0.1" value="@_nebulaSpeed" @oninput="@(e => OnFloatChange(e, v => _nebulaSpeed = v))" />
+                    <span>@_nebulaSpeed.ToString("F1")</span>
+                </div>
+            </div>
+
+            <div class="control-section">
+                <h3>Constellation Lines</h3>
+                <div class="slider-row">
+                    <label>Reveal Radius</label>
+                    <input type="range" min="0.05" max="0.60" step="0.01" value="@_lineMaxDist" @oninput="@(e => OnFloatChange(e, v => _lineMaxDist = v))" />
+                    <span>@_lineMaxDist.ToString("F2")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Fade</label>
+                    <input type="range" min="0.02" max="0.40" step="0.01" value="@_lineFadeDist" @oninput="@(e => OnFloatChange(e, v => _lineFadeDist = v))" />
+                    <span>@_lineFadeDist.ToString("F2")</span>
+                </div>
+                <div class="reset-row">
+                    <button class="pg-btn" @onclick="ResetDefaults">Reset Defaults</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Coord Systems ─────────────────────────────────────────────────────── -->
+    <div class="demo-card @(_activeTab != "gv" ? "tab-hidden" : "")">
+        <div class="demo-card-header">
+            <h2>Coordinate Systems</h2>
+            <p>Plot functions in Cartesian, Polar, or Parametric frames. Drag to pan · Scroll to zoom · Right-click to reset view.</p>
+            <button class="pg-btn pg-fs-btn" @onclick='() => Fullscreen("gv")' title="View fullscreen">⛶ Fullscreen</button>
+        </div>
+
+        <canvas @ref="_gvCanvas" class="demo-canvas"></canvas>
+
+        <div class="controls-grid">
+
+            <!-- Column 1: Formula & Mode -->
+            <div class="control-section">
+                <h3>Formula</h3>
+                <div class="gv-mode-row">
+                    <button class="es-tab @(_gvMode=="cartesian"  ? "es-active":"")" @onclick='()=>GvSetMode("cartesian")'>Cartesian</button>
+                    <button class="es-tab @(_gvMode=="polar"      ? "es-active":"")" @onclick='()=>GvSetMode("polar")'>Polar</button>
+                    <button class="es-tab @(_gvMode=="parametric" ? "es-active":"")" @onclick='()=>GvSetMode("parametric")'>Parametric</button>
+                </div>
+                <div class="gv-presets">
+                    @if (_gvMode == "cartesian") {
+                        @foreach (var p in _cartPresets) { var pr = p;
+                            <button class="pg-btn gv-preset-btn" @onclick="()=>GvApplyPreset(pr.Fx,pr.Fy)">@pr.Label</button>
+                        }
+                    } else if (_gvMode == "polar") {
+                        @foreach (var p in _polarPresets) { var pr = p;
+                            <button class="pg-btn gv-preset-btn" @onclick="()=>GvApplyPreset(pr.Fx,pr.Fy)">@pr.Label</button>
+                        }
+                    } else {
+                        @foreach (var p in _paramPresets) { var pr = p;
+                            <button class="pg-btn gv-preset-btn" @onclick="()=>GvApplyPreset(pr.Fx,pr.Fy)">@pr.Label</button>
+                        }
+                    }
+                </div>
+                @if (_gvMode == "parametric") {
+                    <div class="gv-input-row">
+                        <span class="gv-input-label">x(t) =</span>
+                        <input type="text" class="gv-input" value="@_gvFormulaX" @oninput="OnGvFxInput" spellcheck="false" autocomplete="off" />
+                    </div>
+                    <div class="gv-input-row">
+                        <span class="gv-input-label">y(t) =</span>
+                        <input type="text" class="gv-input" value="@_gvFormulaY" @oninput="OnGvFyInput" spellcheck="false" autocomplete="off" />
+                    </div>
+                    <div class="slider-row" style="margin-top:0.4rem">
+                        <label>t max</label>
+                        <input type="range" min="0.5" max="4" step="0.5" value="@_gvTRange" @oninput="OnGvTRange" />
+                        <span>@_gvTRange.ToString("F1")π</span>
+                    </div>
+                } else {
+                    <div class="gv-input-row">
+                        <span class="gv-input-label">@(_gvMode=="polar" ? "r(θ)" : "y(x)") =</span>
+                        <input type="text" class="gv-input" value="@_gvFormulaX" @oninput="OnGvFxInput" spellcheck="false" autocomplete="off" />
+                    </div>
+                }
+            </div>
+
+            <!-- Column 2: View -->
+            <div class="control-section">
+                <h3>View</h3>
+                <div class="slider-row">
+                    <label>Origin X</label>
+                    <input type="range" min="-8" max="8" step="0.1" value="@_gvPanX" @oninput="OnGvPanX" />
+                    <span>@_gvPanX.ToString("F1")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Origin Y</label>
+                    <input type="range" min="-8" max="8" step="0.1" value="@_gvPanY" @oninput="OnGvPanY" />
+                    <span>@_gvPanY.ToString("F1")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Rotation</label>
+                    <input type="range" min="-180" max="180" step="1" value="@_gvRotation" @oninput="OnGvRotation" />
+                    <span>@_gvRotation.ToString("F0")°</span>
+                </div>
+                <h3 style="margin-top:0.85rem">Quadrant Zoom</h3>
+                <div class="slider-row">
+                    <label>Top-Left</label>
+                    <input type="range" min="0.25" max="4" step="0.05" value="@_gvZoomTL" @oninput="OnGvZoomTL" />
+                    <span>@_gvZoomTL.ToString("F2")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Top-Right</label>
+                    <input type="range" min="0.25" max="4" step="0.05" value="@_gvZoomTR" @oninput="OnGvZoomTR" />
+                    <span>@_gvZoomTR.ToString("F2")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Bot-Left</label>
+                    <input type="range" min="0.25" max="4" step="0.05" value="@_gvZoomBL" @oninput="OnGvZoomBL" />
+                    <span>@_gvZoomBL.ToString("F2")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Bot-Right</label>
+                    <input type="range" min="0.25" max="4" step="0.05" value="@_gvZoomBR" @oninput="OnGvZoomBR" />
+                    <span>@_gvZoomBR.ToString("F2")</span>
+                </div>
+                <div class="reset-row">
+                    <button class="pg-btn" @onclick="GvResetView">Reset View</button>
+                </div>
+            </div>
+
+            <!-- Column 3: Transforms + Matrix -->
+            <div class="control-section">
+                <h3>Transforms</h3>
+                <div class="gv-check-row">
+                    <label class="gv-check-label">
+                        <input type="checkbox" checked="@_gvReflX" @onchange="OnGvReflX" />
+                        Reflect X
+                    </label>
+                    <label class="gv-check-label">
+                        <input type="checkbox" checked="@_gvReflY" @onchange="OnGvReflY" />
+                        Reflect Y
+                    </label>
+                </div>
+                <div class="slider-row">
+                    <label>Scale X</label>
+                    <input type="range" min="0.25" max="4" step="0.05" value="@_gvScaleX" @oninput="OnGvScaleX" />
+                    <span>@_gvScaleX.ToString("F2")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Scale Y</label>
+                    <input type="range" min="0.25" max="4" step="0.05" value="@_gvScaleY" @oninput="OnGvScaleY" />
+                    <span>@_gvScaleY.ToString("F2")</span>
+                </div>
+                <div class="slider-row">
+                    <label>Shear</label>
+                    <input type="range" min="-2" max="2" step="0.05" value="@_gvShear" @oninput="OnGvShear" />
+                    <span>@_gvShear.ToString("F2")</span>
+                </div>
+                <div class="reset-row">
+                    <button class="pg-btn" @onclick="GvResetTransforms">Affine Reset</button>
+                </div>
+                <h3 style="margin-top:0.85rem">Matrix (2×2)</h3>
+                @{ var (m00,m01,m10,m11) = GvComputeMatrix(); }
+                <div class="gv-matrix">
+                    <div class="gv-mat-row">
+                        <span class="gv-mat-bracket">⎡</span>
+                        <span class="gv-mat-cell">@m00.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)</span>
+                        <span class="gv-mat-cell">@m01.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)</span>
+                        <span class="gv-mat-bracket">⎤</span>
+                    </div>
+                    <div class="gv-mat-row">
+                        <span class="gv-mat-bracket">⎣</span>
+                        <span class="gv-mat-cell">@m10.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)</span>
+                        <span class="gv-mat-cell">@m11.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)</span>
+                        <span class="gv-mat-bracket">⎦</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ── Pathfinding ───────────────────────────────────────────────────────── -->
+    <div class="demo-card @(_activeTab != "ac" ? "tab-hidden" : "")">
+        <div class="demo-card-header">
+            <h2>Pathfinding Algorithms</h2>
+            <p>Pheromone-guided route finding — trail brightness scales with strength. Best route glows green.</p>
+            <button class="pg-btn pg-fs-btn" @onclick='() => Fullscreen("ac")' title="View fullscreen">⛶ Fullscreen</button>
+        </div>
+        <div class="es-subnav">
+            <button class="es-tab @(_acSection == "aco" ? "es-active" : "")" @onclick='() => SetAcSection("aco")'>ACO (pheromones)</button>
+            <button class="es-tab @(_acSection == "tsp" ? "es-active" : "")" @onclick='() => SetAcSection("tsp")'>TSP (route building)</button>
+        </div>
+        <canvas @ref="_acCanvas" class="demo-canvas"></canvas>
+        <div class="es-controls">
+            @if (_acSection == "tsp") {
+                <p class="es-hint">Auto-cycles 12 → 20 → 100 cities. Nearest-neighbour construction then 2-opt improvement shown step by step.</p>
+            } else {
+                <p class="es-hint">ACO running live — edge width = pheromone strength. Auto-cycles 20 → 100 cities. Green = best route found so far.</p>
+            }
+        </div>
+    </div>
+
+    <!-- ── Slime Mold ─────────────────────────────────────────────────────────── -->
+    <div class="demo-card @(_activeTab != "slime" ? "tab-hidden" : "")">
+        <div class="demo-card-header">
+            <h2>Slime Mold</h2>
+            <p>65,536 GPU agents on a WebGL2 trail map — sense · steer · deposit · evaporate · diffuse.</p>
+            <button class="pg-btn pg-fs-btn" @onclick='() => Fullscreen("slime")' title="View fullscreen">⛶ Fullscreen</button>
+        </div>
+        <canvas @ref="_slimeCanvas" class="demo-canvas"></canvas>
+        <div class="es-controls">
+            <div class="es-ctrl-row">
+                <span class="es-label">Species</span>
+                <div class="es-btn-group">
+                    <button class="pg-btn @(_slimeMode == "single" ? "es-brush-active" : "")" @onclick='() => SlimeSetMode("single")'>Single</button>
+                    <button class="pg-btn @(_slimeMode == "multi"  ? "es-brush-active" : "")" @onclick='() => SlimeSetMode("multi")'>Multi (RGB)</button>
+                </div>
+                <button class="pg-btn" @onclick="SlimeReset" style="margin-left:auto">Restart</button>
+            </div>
+            <div class="es-ctrl-row">
+                <label class="es-label">Sensor Dist</label>
+                <input type="range" min="4" max="40" step="1"    value="@_sSD" @oninput='e => SlimeSlider(e, v => _sSD = v)' />
+                <span class="es-val">@_sSD</span>
+                <label class="es-label">Turn Speed</label>
+                <input type="range" min="0.05" max="1.5" step="0.05" value="@_sTS" @oninput='e => SlimeSlider(e, v => _sTS = v)' />
+                <span class="es-val">@_sTS.ToString("F2")</span>
+                <label class="es-label">Move Speed</label>
+                <input type="range" min="0.3" max="3.0" step="0.1"  value="@_sMS" @oninput='e => SlimeSlider(e, v => _sMS = v)' />
+                <span class="es-val">@_sMS.ToString("F1")</span>
+                <label class="es-label">Evaporation</label>
+                <input type="range" min="0.90" max="0.999" step="0.001" value="@_sEv" @oninput='e => SlimeSlider(e, v => _sEv = v)' />
+                <span class="es-val">@_sEv.ToString("F3")</span>
+                <label class="es-label">Exploration</label>
+                <input type="range" min="0" max="0.05" step="0.001" value="@_sExp" @oninput='e => SlimeSlider(e, v => _sExp = v)' />
+                <span class="es-val">@_sExp.ToString("F2")</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Digit Recognizer ──────────────────────────────────────────────────── -->
+    <div class="demo-card @(_activeTab != "dr" ? "tab-hidden" : "")">
+        <div class="demo-card-header">
+            <h2>Digit Recognizer</h2>
+            <p>A tiny CNN (~5,200 params) pre-trained on MNIST. Draw a digit to predict it.</p>
+            <button class="pg-btn pg-fs-btn" @onclick='() => Fullscreen("dr")' title="View fullscreen">⛶ Fullscreen</button>
+        </div>
+
+        <div class="dr-layout">
+
+            <!-- Left: drawing canvas -->
+            <div class="dr-draw-panel">
+                <canvas @ref="_drCanvas" class="draw-canvas @(_drModelStatus != "ready" ? "dr-canvas-inactive" : "")"
+                        width="280" height="280"></canvas>
+
+                <div class="draw-controls">
+                    <button class="pg-btn" @onclick="ClearDrawCanvas" disabled="@(_drModelStatus != "ready")">Clear</button>
+                    <div class="slider-row draw-brush-row">
+                        <label>Brush</label>
+                        <input type="range" min="6" max="30" step="1" value="@_brushSize" @oninput="OnBrushChange" />
+                        <span>@_brushSize</span>
+                    </div>
+                </div>
+
+                <div class="preview-row">
+                    <canvas @ref="_previewCanvas" class="draw-preview" width="28" height="28"></canvas>
+                    <span class="preview-label">28×28 network input</span>
+                </div>
+            </div>
+
+            <!-- Right: architecture + status + results -->
+            <div class="dr-info-panel">
+
+                <div class="dr-arch">
+                    <h3>Architecture</h3>
+                    <div class="arch-flow">
+                        <span class="arch-node">28×28</span>
+                        <span class="arch-arrow">→</span>
+                        <span class="arch-node">Conv2D<br /><small>8 × 3×3</small></span>
+                        <span class="arch-arrow">→</span>
+                        <span class="arch-node">MaxPool</span>
+                        <span class="arch-arrow">→</span>
+                        <span class="arch-node">Conv2D<br /><small>16 × 3×3</small></span>
+                        <span class="arch-arrow">→</span>
+                        <span class="arch-node">MaxPool</span>
+                        <span class="arch-arrow">→</span>
+                        <span class="arch-node">Dense<br /><small>10</small></span>
+                    </div>
+                    <p class="arch-params">~5,200 parameters · trained on 60,000 MNIST images</p>
+                </div>
+
+                @if (_drModelStatus == "loading")
+                {
+                    <p class="dr-status-msg">Loading model…</p>
+                }
+                else if (_drModelStatus == "not-found")
+                {
+                    <div class="dr-not-found">
+                        <p>The model couldn't load — most likely a network hiccup while fetching TensorFlow.js.</p>
+                        <button class="pg-btn" @onclick="RetryDigitModel">Retry</button>
+                        @if (IsLocalhost)
+                        {
+                            <p class="dr-code-note">Dev hint (localhost only): if the weights are missing, generate them once with:</p>
+                            <pre class="dr-code">pip install tensorflow tensorflowjs
+python scripts/train_mnist.py</pre>
+                            <p class="dr-code-note">Takes ~2 minutes. Saves weights to <code>wwwroot/models/mnist/</code>.</p>
+                        }
+                    </div>
+                }
+                else if (_drModelStatus == "ready")
+                {
+                    @if (_predictedDigit >= 0)
+                    {
+                        <div class="dr-results">
+                            <div class="dr-prediction-badge">
+                                <span class="dr-prediction-label">Predicted</span>
+                                <span class="dr-prediction-digit">@_predictedDigit</span>
+                            </div>
+                            <div class="conf-bars">
+                                @for (int d = 0; d < 10; d++)
+                                {
+                                    var digit = d;
+                                    var pct      = (_confidences[digit] * 100).ToString("F0", CultureInfo.InvariantCulture);
+                                    var pctLabel = (_confidences[digit] * 100).ToString("F1", CultureInfo.InvariantCulture);
+                                    <div class="conf-row @(digit == _predictedDigit ? "conf-winner" : "")">
+                                        <span class="conf-digit">@digit</span>
+                                        <div class="conf-bar-bg">
+                                            <div class="conf-bar-fill" style="width: @pct%"></div>
+                                        </div>
+                                        <span class="conf-pct">@pctLabel%</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="dr-hint">← Draw a digit to see predictions</p>
+                    }
+                }
+
+            </div>
+        </div>
+    </div>
+
+</div>
+
+@code {
+    // ── Shared ────────────────────────────────────────────────────────────────
+    private DotNetObjectReference<Playground>? _pgRef;
+    private string _activeTab = "slime";
+    private bool   _snReady   = false;
+    private bool   _drReady   = false;
+    private bool   _acReady   = false;
+    private bool   _slimeReady= false;
+    private bool   _firstRenderDone = false;
+
+    // ── Deep-linkable routes per demo ───────────────────────────────────
+    [Parameter] public string? Demo { get; set; }
+
+    // Friendly slugs AND internal ids both resolve to the internal tab id.
+    private static string SlugToTab(string? slug) => (slug ?? "").ToLowerInvariant() switch
+    {
+        "slime" or ""              => "slime",
+        "starry-night" or "sn"     => "sn",
+        "coord-systems" or "gv"    => "gv",
+        "pathfinding" or "ac"      => "ac",
+        "digit-recognizer" or "dr" => "dr",
+        _                          => "slime",
+    };
+
+    private static string TabToSlug(string tab) => tab switch
+    {
+        "sn"    => "starry-night",
+        "gv"    => "coord-systems",
+        "ac"    => "pathfinding",
+        "dr"    => "digit-recognizer",
+        _       => "slime",
+    };
+
+    // The demo slug currently in the address bar ("" for bare /playground).
+    private string CurrentDemoSlug()
+    {
+        var rel = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
+        var parts = rel.Split('/');
+        return parts.Length >= 2 ? parts[1] : "";
+    }
+
+    protected override void OnParametersSet()
+    {
+        var tab = SlugToTab(Demo);
+        if (tab == _activeTab) return;
+        if (!_firstRenderDone)
+            _activeTab = tab;                 // pre-render: OnAfterRender inits this tab
+        else
+            _ = SwitchTab(tab);               // post-load deep-link / back-forward nav
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            _pgRef = DotNetObjectReference.Create(this);
+
+        if (_activeTab == "sn" && !_snReady)
+        {
+            _snReady = true;
+            await JS.InvokeVoidAsync("PlaygroundWebGL.init", _snCanvas, BuildSnSettings());
+            await JS.InvokeVoidAsync("PlaygroundWebGL.startRenderLoop", _snCanvas);
+        }
+        else if (_activeTab == "dr" && !_drReady)
+        {
+            _drReady = true;
+            await JS.InvokeVoidAsync("DigitRecognizer.init", _drCanvas, _previewCanvas, _pgRef);
+        }
+        else if (_activeTab == "ac" && !_acReady)
+        {
+            _acReady = true;
+            await JS.InvokeVoidAsync("EmergentSim.initAntColony", _acCanvas, _acSection);
+        }
+        else if (_activeTab == "slime" && !_slimeReady)
+        {
+            _slimeReady = true;
+            await JS.InvokeVoidAsync("EmergentSim.initSlime", _slimeCanvas, _slimeMode);
+        }
+        else if (_activeTab == "gv" && !_gvReady)
+        {
+            _gvReady = true;
+            await JS.InvokeVoidAsync("GraphViz.init", _gvCanvas);
+        }
+
+        if (firstRender) _firstRenderDone = true;
+    }
+
+    // ── Central tab switching: deep-link URL + pause/resume render loops ────────
+    private async Task SwitchTab(string tab)
+    {
+        if (tab == _activeTab) return;
+        var prev = _activeTab;
+        _activeTab = tab;
+
+        await PauseDemo(prev);                 // stop the now-hidden demo's loop
+
+        // Push a shareable per-demo URL only when WE initiated the switch. On
+        // back/forward the URL already reflects this tab, so navigating again
+        // would duplicate history and break the browser's forward button.
+        if (SlugToTab(CurrentDemoSlug()) != tab)
+            Nav.NavigateTo($"/playground/{TabToSlug(tab)}", forceLoad: false);
+
+        StateHasChanged();
+        await Task.Yield();
+
+        await EnsureInit(tab);                  // lazy init on first visit
+        await ResumeDemo(tab);                  // resume if it was previously paused
+    }
+
+    private async Task EnsureInit(string tab)
+    {
+        switch (tab)
+        {
+            case "sn":
+                if (!_snReady)
+                {
+                    _snReady = true;
+                    await JS.InvokeVoidAsync("PlaygroundWebGL.init", _snCanvas, BuildSnSettings());
+                    await JS.InvokeVoidAsync("PlaygroundWebGL.startRenderLoop", _snCanvas);
+                }
+                break;
+            case "dr":
+                if (!_drReady)
+                {
+                    _drReady = true;
+                    await JS.InvokeVoidAsync("DigitRecognizer.init", _drCanvas, _previewCanvas, _pgRef);
+                }
+                break;
+            case "ac":
+                if (!_acReady)
+                {
+                    _acReady = true;
+                    await JS.InvokeVoidAsync("EmergentSim.initAntColony", _acCanvas, _acSection);
+                }
+                break;
+            case "slime":
+                if (!_slimeReady)
+                {
+                    _slimeReady = true;
+                    await JS.InvokeVoidAsync("EmergentSim.initSlime", _slimeCanvas, _slimeMode);
+                }
+                break;
+            case "gv":
+                if (!_gvReady)
+                {
+                    _gvReady = true;
+                    await JS.InvokeVoidAsync("GraphViz.init", _gvCanvas);
+                }
+                break;
+        }
+    }
+
+    private async Task PauseDemo(string tab)
+    {
+        switch (tab)
+        {
+            case "sn":    if (_snReady)    await JS.InvokeVoidAsync("PlaygroundWebGL.pause", _snCanvas);    break;
+            case "ac":    if (_acReady)    await JS.InvokeVoidAsync("EmergentSim.pause",     _acCanvas);    break;
+            case "slime": if (_slimeReady) await JS.InvokeVoidAsync("EmergentSim.pause",     _slimeCanvas); break;
+            // gv has no render loop; dr is event-driven — nothing to pause.
+        }
+    }
+
+    private async Task ResumeDemo(string tab)
+    {
+        switch (tab)
+        {
+            case "sn":    if (_snReady)    await JS.InvokeVoidAsync("PlaygroundWebGL.resume", _snCanvas);    break;
+            case "ac":    if (_acReady)    await JS.InvokeVoidAsync("EmergentSim.resume",     _acCanvas);    break;
+            case "slime": if (_slimeReady) await JS.InvokeVoidAsync("EmergentSim.resume",     _slimeCanvas); break;
+        }
+    }
+
+    // ── Fullscreen a demo's canvas ──────────────────────────────────────
+    private async Task Fullscreen(string tab)
+    {
+        ElementReference c = tab switch
+        {
+            "sn"    => _snCanvas,
+            "gv"    => _gvCanvas,
+            "ac"    => _acCanvas,
+            "dr"    => _drCanvas,
+            _       => _slimeCanvas,
+        };
+        await JS.InvokeVoidAsync("PlaygroundWebGL.goFullscreen", c);
+    }
+
+    public void Dispose()
+    {
+        JS.InvokeVoidAsync("PlaygroundWebGL.destroy", _snCanvas);
+        JS.InvokeVoidAsync("EmergentSim.destroyAntColony", _acCanvas);
+        JS.InvokeVoidAsync("EmergentSim.destroySlime",     _slimeCanvas);
+        JS.InvokeVoidAsync("GraphViz.destroy",             _gvCanvas);
+        _pgRef?.Dispose();
+    }
+
+    // ── Ant Colony tab ────────────────────────────────────────────────────────
+    private ElementReference _acCanvas;
+    private string _acSection = "aco";
+
+    private async Task SetAcSection(string section)
+    {
+        _acSection = section;
+        if (_acReady) await JS.InvokeVoidAsync("EmergentSim.setAcSection", _acCanvas, section);
+    }
+
+    // ── Slime Mold tab ────────────────────────────────────────────────────────
+    private ElementReference _slimeCanvas;
+    private string _slimeMode = "multi";
+    private float  _sSD = 22f, _sTS = 0.45f, _sMS = 1.0f, _sEv = 0.95f, _sExp = 0f;
+
+    private async Task SlimeSetMode(string mode)
+    {
+        _slimeMode = mode;
+        if (_slimeReady) await JS.InvokeVoidAsync("EmergentSim.setSlimeMode", _slimeCanvas, mode);
+    }
+
+    private async Task SlimeReset()
+    {
+        if (_slimeReady) await JS.InvokeVoidAsync("EmergentSim.resetSlime", _slimeCanvas);
+    }
+
+    private async Task SlimeSlider(ChangeEventArgs e, Action<float> setter)
+    {
+        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+        {
+            setter(v);
+            if (_slimeReady) await JS.InvokeVoidAsync("EmergentSim.updateSlimeParams", _slimeCanvas,
+                new { sD = _sSD, sA = 0.5f, tS = _sTS, mS = _sMS, dep = 0.12f, evap = _sEv, diff = 0.25f, explore = _sExp });
+        }
+    }
+
+    // ── Starry Night ──────────────────────────────────────────────────────────
+    private ElementReference _snCanvas;
+    private int   _starCount      = 480;
+    private float _starSize       = 25f;
+    private float _pulseSpeed     = 1.5f;
+    private float _pulseIntensity = 0.15f;
+    private float _starR          = 0.82f;
+    private float _starG          = 0.78f;
+    private float _starB          = 1.0f;
+    private float _nebulaRadius   = 0.21f;
+    private float _nebulaFeather  = 0.90f;
+    private float _nebulaSpeed    = 1.0f;
+    private float _lineMaxDist    = 0.25f;
+    private float _lineFadeDist   = 0.15f;
+
+    private async Task OnFloatChange(ChangeEventArgs e, Action<float> setter)
+    {
+        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+        {
+            setter(v);
+            await JS.InvokeVoidAsync("PlaygroundWebGL.updateSettings", _snCanvas, BuildSnSettings());
+        }
+    }
+
+    private async Task OnStarCountChange(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var v))
+        {
+            _starCount = v;
+            await JS.InvokeVoidAsync("PlaygroundWebGL.updateSettings", _snCanvas, BuildSnSettings());
+        }
+    }
+
+    private object BuildSnSettings() => new
+    {
+        starCount          = _starCount,
+        starSize           = _starSize,
+        starPulseSpeed     = _pulseSpeed,
+        starPulseIntensity = _pulseIntensity,
+        starColorR         = _starR,
+        starColorG         = _starG,
+        starColorB         = _starB,
+        nebulaRadius       = _nebulaRadius,
+        nebulaFeather      = _nebulaFeather,
+        nebulaSpeed        = _nebulaSpeed,
+        lineMaxDistance    = _lineMaxDist,
+        lineFadeDistance   = _lineFadeDist,
+    };
+
+    private async Task ResetDefaults()
+    {
+        _starCount = 480; _starSize = 25f; _pulseSpeed = 1.5f; _pulseIntensity = 0.15f;
+        _starR = 0.82f; _starG = 0.78f; _starB = 1.0f;
+        _nebulaRadius = 0.21f; _nebulaFeather = 0.90f; _nebulaSpeed = 1.0f;
+        _lineMaxDist = 0.25f; _lineFadeDist = 0.15f;
+        await JS.InvokeVoidAsync("PlaygroundWebGL.updateSettings", _snCanvas, BuildSnSettings());
+    }
+
+    // ── Digit Recognizer ──────────────────────────────────────────────────────
+    private ElementReference _drCanvas;
+    private ElementReference _previewCanvas;
+    private int     _brushSize      = 14;
+    private string  _drModelStatus  = "loading";
+    private int     _predictedDigit = -1;
+    private float[] _confidences    = new float[10];
+
+    // The pip/python training hint is developer-facing; visitors on kanadra.me can
+    // only hit "not-found" via a blocked/failed TF.js CDN fetch (weights are committed).
+    private bool IsLocalhost => new Uri(Nav.BaseUri).Host is "localhost" or "127.0.0.1";
+
+    private async Task RetryDigitModel()
+    {
+        _drModelStatus = "loading";
+        await JS.InvokeVoidAsync("DigitRecognizer.retry");
+    }
+
+    [JSInvokable]
+    public void OnModelStatus(string status)
+    {
+        _drModelStatus = status;
+        InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public void OnPrediction(int digit, float[] confidences)
+    {
+        _predictedDigit = digit;
+        _confidences    = confidences;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ClearDrawCanvas()
+    {
+        await JS.InvokeVoidAsync("DigitRecognizer.clearCanvas", _drCanvas);
+    }
+
+    private async Task OnBrushChange(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var v))
+        {
+            _brushSize = v;
+            await JS.InvokeVoidAsync("DigitRecognizer.setBrushSize", v);
+        }
+    }
+
+    // ── Graph Visualizer ──────────────────────────────────────────────────────
+    private ElementReference _gvCanvas;
+    private bool   _gvReady    = false;
+    private string _gvMode     = "cartesian";
+    private string _gvFormulaX = "sin(x)";
+    private string _gvFormulaY = "cos(t)";
+    private float  _gvPanX     = 0f,  _gvPanY    = 0f;
+    private float  _gvRotation = 0f;
+    private float  _gvZoomTR   = 1f,  _gvZoomTL  = 1f, _gvZoomBL = 1f, _gvZoomBR = 1f;
+    private float  _gvTRange   = 2f;
+    private bool   _gvReflX    = false, _gvReflY = false;
+    private float  _gvScaleX   = 1f,  _gvScaleY  = 1f, _gvShear  = 0f;
+
+    private record GvPreset(string Label, string Fx, string Fy = "");
+    private static readonly GvPreset[] _cartPresets  = {
+        new("sin(x)", "sin(x)"), new("x²", "x^2"), new("1/x", "1/x"),
+        new("tan(x)", "tan(x)"), new("|x|", "abs(x)"),
+    };
+    private static readonly GvPreset[] _polarPresets = {
+        new("rose",     "cos(2*theta)"),
+        new("cardioid", "1 + cos(theta)"),
+        new("spiral",   "theta / pi"),
+        new("petal",    "sin(3*theta)"),
+    };
+    private static readonly GvPreset[] _paramPresets = {
+        new("circle",    "cos(t)",              "sin(t)"),
+        new("lissajous", "cos(3*t)",            "sin(2*t)"),
+        new("trefoil",   "sin(t)+2*sin(2*t)",   "cos(t)-2*cos(2*t)"),
+        new("spiral",    "t*cos(t)/5",           "t*sin(t)/5"),
+    };
+
+    private async Task GvSetMode(string mode)
+    {
+        _gvMode = mode;
+        if (_gvReady) await JS.InvokeVoidAsync("GraphViz.setMode", _gvCanvas, mode);
+    }
+
+    private async Task GvApplyPreset(string fx, string fy)
+    {
+        _gvFormulaX = fx;
+        if (!string.IsNullOrEmpty(fy)) _gvFormulaY = fy;
+        if (_gvReady) await JS.InvokeVoidAsync("GraphViz.setFormula", _gvCanvas, _gvFormulaX, _gvFormulaY);
+    }
+
+    private async Task OnGvFxInput(ChangeEventArgs e)
+    {
+        _gvFormulaX = e.Value?.ToString() ?? "";
+        if (_gvReady) await JS.InvokeVoidAsync("GraphViz.setFormula", _gvCanvas, _gvFormulaX, _gvFormulaY);
+    }
+
+    private async Task OnGvFyInput(ChangeEventArgs e)
+    {
+        _gvFormulaY = e.Value?.ToString() ?? "";
+        if (_gvReady) await JS.InvokeVoidAsync("GraphViz.setFormula", _gvCanvas, _gvFormulaX, _gvFormulaY);
+    }
+
+    private async Task OnGvTRange(ChangeEventArgs e)
+    {
+        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+        {
+            _gvTRange = v;
+            if (_gvReady) await JS.InvokeVoidAsync("GraphViz.updateView", _gvCanvas,
+                new { tMin = 0f, tMax = (float)(_gvTRange * Math.PI) });
+        }
+    }
+
+    private static bool Gvf(ChangeEventArgs e, out float v) =>
+        float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
+
+    private async Task GvPushView()
+    {
+        if (!_gvReady) return;
+        await JS.InvokeVoidAsync("GraphViz.updateView", _gvCanvas, new {
+            panX = _gvPanX, panY = _gvPanY, rotation = _gvRotation,
+            zoomTR = _gvZoomTR, zoomTL = _gvZoomTL, zoomBL = _gvZoomBL, zoomBR = _gvZoomBR,
+        });
+    }
+
+    private async Task OnGvPanX(ChangeEventArgs e)      { if (Gvf(e, out var v)) { _gvPanX     = v; await GvPushView(); } }
+    private async Task OnGvPanY(ChangeEventArgs e)      { if (Gvf(e, out var v)) { _gvPanY     = v; await GvPushView(); } }
+    private async Task OnGvRotation(ChangeEventArgs e)  { if (Gvf(e, out var v)) { _gvRotation = v; await GvPushView(); } }
+    private async Task OnGvZoomTR(ChangeEventArgs e)    { if (Gvf(e, out var v)) { _gvZoomTR   = v; await GvPushView(); } }
+    private async Task OnGvZoomTL(ChangeEventArgs e)    { if (Gvf(e, out var v)) { _gvZoomTL   = v; await GvPushView(); } }
+    private async Task OnGvZoomBL(ChangeEventArgs e)    { if (Gvf(e, out var v)) { _gvZoomBL   = v; await GvPushView(); } }
+    private async Task OnGvZoomBR(ChangeEventArgs e)    { if (Gvf(e, out var v)) { _gvZoomBR   = v; await GvPushView(); } }
+
+    private async Task GvResetView()
+    {
+        _gvPanX = 0; _gvPanY = 0; _gvRotation = 0;
+        _gvZoomTR = 1; _gvZoomTL = 1; _gvZoomBL = 1; _gvZoomBR = 1;
+        if (_gvReady) await JS.InvokeVoidAsync("GraphViz.resetView", _gvCanvas);
+    }
+
+    private async Task GvPushTransforms()
+    {
+        if (!_gvReady) return;
+        await JS.InvokeVoidAsync("GraphViz.updateTransforms", _gvCanvas, new {
+            reflectX = _gvReflX, reflectY = _gvReflY,
+            scaleX = _gvScaleX, scaleY = _gvScaleY, shear = _gvShear,
+        });
+    }
+
+    private async Task OnGvReflX(ChangeEventArgs e)   { _gvReflX  = (bool)(e.Value ?? false); await GvPushTransforms(); }
+    private async Task OnGvReflY(ChangeEventArgs e)   { _gvReflY  = (bool)(e.Value ?? false); await GvPushTransforms(); }
+    private async Task OnGvScaleX(ChangeEventArgs e)  { if (Gvf(e, out var v)) { _gvScaleX = v; await GvPushTransforms(); } }
+    private async Task OnGvScaleY(ChangeEventArgs e)  { if (Gvf(e, out var v)) { _gvScaleY = v; await GvPushTransforms(); } }
+    private async Task OnGvShear(ChangeEventArgs e)   { if (Gvf(e, out var v)) { _gvShear  = v; await GvPushTransforms(); } }
+
+    private async Task GvResetTransforms()
+    {
+        _gvReflX = false; _gvReflY = false; _gvScaleX = 1; _gvScaleY = 1; _gvShear = 0;
+        if (_gvReady) await JS.InvokeVoidAsync("GraphViz.resetTransforms", _gvCanvas);
+    }
+
+    private (float m00, float m01, float m10, float m11) GvComputeMatrix()
+    {
+        float rX = _gvReflX ? -1f : 1f;
+        float rY = _gvReflY ? -1f : 1f;
+        // Combined: Rot(-θ) * Shear * Scale * ReflY * ReflX
+        float a00 = _gvScaleX * rY;
+        float a01 = _gvShear * _gvScaleY * rX;
+        float a11 = _gvScaleY * rX;
+        float th = (float)(_gvRotation * Math.PI / 180.0);
+        float c = MathF.Cos(th), s = MathF.Sin(th);
+        return (c * a00, c * a01 + s * a11, -s * a00, -s * a01 + c * a11);
+    }
+}

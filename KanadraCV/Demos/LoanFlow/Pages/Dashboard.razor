@@ -1,0 +1,101 @@
+@page "/demos/loanflow"
+@inject DemoDataService Data
+
+<PageTitle>LoanFlow Demo - Dashboard</PageTitle>
+
+<div class="page-head">
+    <div>
+        <p class="page-eyebrow">Overview</p>
+        <h1 class="page-title">Dashboard</h1>
+        <p class="page-subtitle">Here's what's happening across the fictional book of loans today.</p>
+    </div>
+    <div class="page-actions">
+        <a href="/demos/loanflow/loans" class="lf-btn lf-btn-primary"><i class="bi bi-cash-stack me-2"></i>View all loans</a>
+    </div>
+</div>
+
+@{
+    var loans = Data.Loans;
+    var total = loans.Count;
+    var active = loans.Count(l => l.LoanStatus is "In Progress");
+    var complete = loans.Count(l => l.LoanStatus == "Complete");
+    var risk = loans.Count(l => l.LoanStatus == "At Risk");
+    var funded = loans.Count(l => l.Milestone == 4);
+    var avgPct = total == 0 ? 0 : (int)Math.Round(loans.Average(l => l.PercentComplete));
+    var recent = loans.OrderByDescending(l => l.LastModified).Take(5).ToList();
+    var totalAmount = loans.Sum(l => l.Amount);
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-icon blue"><i class="bi bi-cash-stack"></i></div>
+            <div><div class="stat-value">@total</div><div class="stat-label">Total Loans</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-icon green"><i class="bi bi-check-circle"></i></div>
+            <div><div class="stat-value">@complete</div><div class="stat-label">Complete</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-icon amber"><i class="bi bi-exclamation-triangle"></i></div>
+            <div><div class="stat-value">@risk</div><div class="stat-label">At Risk</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-icon purple"><i class="bi bi-list-check"></i></div>
+            <div><div class="stat-value">@avgPct%</div><div class="stat-label">Avg. Checklist</div></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-xl-8">
+        <div class="card-panel h-100">
+            <div class="card-head">
+                <h5><i class="bi bi-clock-history"></i>Recent activity</h5>
+                <a href="/demos/loanflow/loans" class="lf-btn lf-btn-sm lf-btn-outline-primary">View all</a>
+            </div>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Simple ID</th><th>Borrower</th><th>Status</th><th>Progress</th><th>Updated</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var loan in recent)
+                        {
+                            <tr>
+                                <td><a class="code-chip" href="@LoanHref(loan.SimpleId)">@loan.SimpleId</a></td>
+                                <td class="fw-semibold">@loan.BorrowerLastName</td>
+                                <td><StatusBadge Status="@loan.LoanStatus" /></td>
+                                <td style="min-width:200px">
+                                    <ChecklistProgressBar Name="@loan.ProductType" Done="@loan.ChecklistDone" Total="@loan.ChecklistTotal" Href="@LoanHref(loan.SimpleId)" />
+                                </td>
+                                <td>@Date(loan.LastModified)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        <div class="card-panel h-100">
+            <div class="card-head"><h5><i class="bi bi-bar-chart"></i>Book summary</h5></div>
+            <div class="card-body">
+                <div class="kv-row"><span class="kv-label">Total committed</span><span class="kv-value">@Money(totalAmount)</span></div>
+                <div class="kv-row"><span class="kv-label">In progress</span><span class="kv-value">@active</span></div>
+                <div class="kv-row"><span class="kv-label">Funded / issued</span><span class="kv-value">@funded</span></div>
+                <div class="kv-row"><span class="kv-label">Average progress</span><span class="kv-value">@avgPct%</span></div>
+                <div class="mt-3">
+                    <div class="prog-track"><span class="prog-fill" style="width:@avgPct%"></span></div>
+                    <p class="small-note mt-2 mb-0">Average checklist completion across the book.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

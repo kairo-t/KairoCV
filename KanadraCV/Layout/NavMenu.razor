@@ -1,0 +1,98 @@
+@implements IDisposable
+@inject NavigationManager NavManager
+@inject IJSRuntime JSRuntime
+
+<div class="navbar-container">
+    <div class="navbar">
+        <a class="navbar-brand" href="" @onclick:preventDefault @onclick='() => PerformNavigation("")'>Kairo T. CV</a>
+        <button class="navbar-toggler" type="button" aria-label="Toggle navigation menu" aria-expanded="false" onclick="toggleNav()"></button>
+    </div>
+</div>
+
+<div class="nav-menu">
+    <nav class="nav-links">
+        <div class="nav-item">
+            <a class="nav-link @ActiveClass("")" href="" @onclick:preventDefault @onclick='() => PerformNavigation("")'>
+                <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
+                    <path d="M6.5 14.5v-3.505c0-.245.25-.495.5-.495h2c.25 0 .5.25.5.5v3.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293L8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5Z" />
+                </svg>
+                Home
+            </a>
+        </div>
+
+        <div class="nav-item">
+            <a class="nav-link @ActiveClass("experience")" href="experience" @onclick:preventDefault @onclick='() => PerformNavigation("experience")'>
+                <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
+                    <path d="M6.5 1A1.5 1.5 0 0 0 5 2.5V3H1.5A1.5 1.5 0 0 0 0 4.5v1.384l7.614 2.03a1.5 1.5 0 0 0 .772 0L16 5.884V4.5A1.5 1.5 0 0 0 14.5 3H11v-.5A1.5 1.5 0 0 0 9.5 1h-3zm0 1h3a.5.5 0 0 1 .5.5V3H6v-.5a.5.5 0 0 1 .5-.5z" />
+                    <path d="M0 12.5A1.5 1.5 0 0 0 1.5 14h13a1.5 1.5 0 0 0 1.5-1.5V6.85L8.129 8.947a.5.5 0 0 1-.258 0L0 6.85v5.65z" />
+                </svg>
+                Experience
+            </a>
+        </div>
+
+        <div class="nav-item">
+            <a class="nav-link @ActiveClass("demos")" href="demos" @onclick:preventDefault @onclick='() => PerformNavigation("demos")'>
+                <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
+                    <path d="M0 4s0-2 2-2h12s2 0 2 2v6s0 2-2 2h-4c0 .667.083 1.167.25 1.5H11a.5.5 0 0 1 0 1H5a.5.5 0 0 1 0-1h.75c.167-.333.25-.833.25-1.5H2s-2 0-2-2V4zm1.398-.855a.758.758 0 0 0-.254.302A1.46 1.46 0 0 0 1 4.01V10c0 .325.078.502.145.602.07.105.17.188.302.254a1.464 1.464 0 0 0 .538.143L2.01 11H14c.325 0 .502-.078.602-.145a.758.758 0 0 0 .254-.302 1.464 1.464 0 0 0 .143-.538L15 9.99V4c0-.325-.078-.502-.145-.602a.757.757 0 0 0-.302-.254A1.46 1.46 0 0 0 13.99 3H2c-.325 0-.502.078-.602.145z" />
+                </svg>
+                Demos
+            </a>
+        </div>
+
+        <div class="nav-item">
+            <a class="nav-link @ActiveClass("playground")" href="playground" @onclick:preventDefault @onclick='() => PerformNavigation("playground")'>
+                <svg class="nav-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
+                    <path d="M10 2a2 2 0 0 1-1.5 1.937v5.087c.863.083 1.5.377 1.5.726 0 .414-.895.75-2 .75s-2-.336-2-.75c0-.35.637-.643 1.5-.726V3.937A2 2 0 1 1 10 2z" />
+                    <path d="M0 9.665v1.717a1 1 0 0 0 .553.894l6.553 3.277a2 2 0 0 0 1.788 0l6.553-3.277a1 1 0 0 0 .553-.894V9.665c0-.1-.06-.19-.152-.23L9.5 6.715v.993l5.227 2.314c.067.03.067.126 0 .156l-6.553 2.912a1 1 0 0 1-.894 0L.773 10.178c-.067-.03-.067-.126 0-.156L6 7.708v-.993L.152 9.435a.25.25 0 0 0-.152.23z" />
+                </svg>
+                Playground
+            </a>
+        </div>
+    </nav>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        NavManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        // Re-render so the `active` marker tracks the current route.
+        InvokeAsync(StateHasChanged);
+    }
+
+    // Current route, normalized: no base, no query, no trailing slash, lower-case.
+    private string CurrentPath =>
+        NavManager.ToBaseRelativePath(NavManager.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
+
+    private string ActiveClass(string path)
+    {
+        var p = path.Trim('/').ToLowerInvariant();
+        // Home ("") matches only the exact root; section links also match their
+        // sub-routes (e.g. /playground/digit-recognizer keeps "Playground" active).
+        var active = p.Length == 0
+            ? CurrentPath.Length == 0
+            : CurrentPath == p || CurrentPath.StartsWith(p + "/", StringComparison.Ordinal);
+        return active ? "active" : string.Empty;
+    }
+
+    private async Task PerformNavigation(string newUrl)
+    {
+        // Close the mobile menu if it happens to be open (no-op on desktop).
+        await JSRuntime.InvokeVoidAsync("closeNav");
+
+        // Drive the quick cross-fade page transition (fall back to a plain
+        // navigation if the layout instance isn't ready yet).
+        if (MainLayout.Instance is { } layout)
+            await layout.StartTransition(newUrl);
+        else
+            NavManager.NavigateTo(newUrl);
+    }
+
+    public void Dispose()
+    {
+        NavManager.LocationChanged -= OnLocationChanged;
+    }
+}

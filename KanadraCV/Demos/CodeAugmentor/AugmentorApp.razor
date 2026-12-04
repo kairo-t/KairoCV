@@ -1,0 +1,637 @@
+@page "/demos/codeaugmentor"
+@inject IJSRuntime JS
+@implements IDisposable
+@using static KanadraCV.Demos.CodeAugmentor.Simulator
+@* CodeAugmentor (July 2023): a WinForms tool that sent each selected file plus one instruction to
+   the OpenAI chat API and wrote the reply straight back over the file. This page recreates its
+   window and runs it against a fictional project with replayed (not live) model replies, showing
+   what the original never did: the requests, the replies and what ended up on disk.
+   Every style is scoped under ca- classes (wwwroot/css/CodeAugmentorDemo.css). *@
+
+<PageTitle>CodeAugmentor Demo - GPT code rewriting, 2023</PageTitle>
+
+<div class="ca-page">
+    <div class="ca-stage-head">
+        <a class="ca-pill" href="demos">&larr; All demos</a>
+        <h1 class="ca-stage-title">CodeAugmentor: batch code rewriting with GPT, July 2023</h1>
+        <span class="ca-stage-note">Replayed model replies · runs entirely in your browser</span>
+        <button type="button" class="ca-pill" @onclick="ResetDemo" disabled="@_running">Reset demo</button>
+    </div>
+
+    <p class="ca-lede">
+        Pick some files, give one instruction, and CodeAugmentor sends each file to GPT and saves whatever comes back
+        over the original. That was the whole tool. Try it on the fictional <code>TodoApi</code> project below, then try
+        one of the scenarios that went wrong in 2023.
+    </p>
+
+    <div class="ca-scenarios" role="group" aria-label="Scenarios">
+        <span class="ca-scenarios-label">Scenarios:</span>
+        @foreach (var s in Scenarios)
+        {
+            <button type="button" class="ca-chip" title="@s.Hint" disabled="@_running" @onclick="() => ApplyScenario(s)">@s.Name</button>
+        }
+        @if (_scenarioHint is not null)
+        {
+            <span class="ca-scenario-hint" role="status">@_scenarioHint</span>
+        }
+    </div>
+
+    <div class="ca-workbench">
+        <div class="ca-col">
+            @* ── The original window, at its original size (491 × 208 client area). ── *@
+            <div class="ca-win" aria-label="Code Augmentor window">
+                <div class="ca-caption">
+                    <span class="ca-caption-icon" aria-hidden="true"></span>
+                    <span class="ca-caption-text">Code Augmentor</span>
+                    <span class="ca-caption-controls" aria-hidden="true"><span>&#x2013;</span><span>&#x25A1;</span><span>&#x2715;</span></span>
+                </div>
+                <div class="ca-client">
+                    <label class="ca-lbl" for="ca-key" style="left:12px;top:16px">API Key:</label>
+                    <input id="ca-key" class="ca-text" type="password" style="left:68px;top:13px;width:325px"
+                           @bind="_apiKey" @bind:event="oninput" autocomplete="off" spellcheck="false" disabled="@_running" />
+                    <button type="button" class="ca-btn ca-files" style="left:399px;top:13px;width:80px"
+                            @onclick="OpenFilePicker" disabled="@_running">@(_running ? "Working…" : "Files")</button>
+
+                    <label class="ca-lbl" for="ca-prompt" style="left:12px;top:45px">Prompt:</label>
+                    <label class="ca-lbl" for="ca-engine" style="left:222px;top:45px">Engine:</label>
+                    <select id="ca-engine" class="ca-combo" style="left:274px;top:42px;width:205px"
+                            @bind="_engine" disabled="@_running">
+                        @foreach (var m in ModelList)
+                        {
+                            <option value="@m">@m</option>
+                        }
+                    </select>
+
+                    <textarea id="ca-prompt" class="ca-rtb" style="left:12px;top:71px;width:467px;height:96px"
+                              @bind="_prompt" @bind:event="oninput" spellcheck="false" disabled="@_running"></textarea>
+
+                    <select class="ca-combo" style="left:12px;top:173px;width:338px" aria-label="Templates"
+                            value="@_templateIndex" @onchange="OnTemplateChanged" disabled="@_running">
+                        @if (_templateIndex < 0)
+                        {
+                            <option value="-1"></option>
+                        }
+                        @for (var i = 0; i < _templates.Count; i++)
+                        {
+                            <option value="@i">@_templates[i].Name</option>
+                        }
+                    </select>
+                    <button type="button" class="ca-btn" style="left:356px;top:173px;width:63px" @onclick="RemoveTemplate" disabled="@_running">Remove</button>
+                    <button type="button" class="ca-btn" style="left:425px;top:173px;width:54px" title="Save Template" @onclick="() => _modal = Modal.SaveTemplate" disabled="@_running">Save</button>
+                </div>
+            </div>
+
+            @* ── What happened under the hood. The original showed none of this. ── *@
+            <section class="ca-panel ca-console-panel" aria-labelledby="ca-console-title">
+                <header class="ca-panel-head">
+                    <h2 id="ca-console-title">Behind the scenes</h2>
+                    <span class="ca-panel-sub">The original showed none of this. It went straight to "Finished".</span>
+                </header>
+                <div class="ca-console" @ref="_consoleEl" role="log" aria-live="polite">
+                    @if (_log.Count == 0)
+                    {
+                        <div class="ca-log ca-log-dim">Click <b>Files</b>, choose files and press Open to run.</div>
+                        <div class="ca-log ca-log-dim">Each file is sent as one user message:</div>
+                        <pre class="ca-log-prompt">{file contents}
+{your prompt}
+@Suffix</pre>
+                    }
+                    @foreach (var line in _log)
+                    {
+                        <div class="ca-log ca-log-@line.Kind">@line.Text</div>
+                    }
+                </div>
+                @if (_totals is { } t)
+                {
+                    <div class="ca-totals">
+                        <span><b>@t.Files</b> file@(t.Files == 1 ? "" : "s")</span>
+                        <span><b>@t.Prompt.ToString("N0")</b> in / <b>@t.Completion.ToString("N0")</b> out tokens</span>
+                        <span>≈ <b>@FormatDuration(t.Seconds)</b> of waiting in 2023</span>
+                        <span><b>$@t.Cost.ToString("0.000")</b> at July 2023 prices</span>
+                    </div>
+                }
+            </section>
+        </div>
+
+        <div class="ca-col">
+            <section class="ca-panel ca-explorer" aria-labelledby="ca-explorer-title">
+                <header class="ca-panel-head">
+                    <h2 id="ca-explorer-title">TodoApi <span class="ca-panel-sub">on disk</span></h2>
+                    <button type="button" class="ca-pill ca-pill-sm" @onclick="RestoreFiles" disabled="@(_running || !AnyModified)"
+                            title="Put every file back the way it was">git checkout -- .</button>
+                </header>
+                <ul class="ca-files-list">
+                    @foreach (var path in SampleProject.Paths)
+                    {
+                        var p = path;
+                        var status = StatusFor(p);
+                        <li>
+                            <button type="button" class="ca-file @(p == _viewPath ? "active" : "")" @onclick="() => ViewFile(p)" aria-current="@(p == _viewPath ? "true" : null)">
+                                <span class="ca-file-name"><span class="ca-file-dir">@Dir(p)</span>@Name(p)</span>
+                                <span class="ca-file-size">@_files[p].Length.ToString("N0") B</span>
+                                @if (status is not null)
+                                {
+                                    <span class="ca-badge ca-badge-@status.Value.Css">@status.Value.Text</span>
+                                }
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </section>
+
+            <section class="ca-panel ca-viewer" aria-labelledby="ca-viewer-title">
+                <header class="ca-panel-head">
+                    <h2 id="ca-viewer-title">@_viewPath</h2>
+                    <div class="ca-tabs" role="tablist" aria-label="View">
+                        <button type="button" role="tab" aria-selected="@(!_showDiff)" class="ca-tab @(!_showDiff ? "active" : "")" @onclick="() => _showDiff = false">File</button>
+                        <button type="button" role="tab" aria-selected="@_showDiff" class="ca-tab @(_showDiff ? "active" : "")" @onclick="() => _showDiff = true">Diff vs. original</button>
+                    </div>
+                </header>
+                @if (_results.TryGetValue(_viewPath, out var result))
+                {
+                    <p class="ca-explain ca-explain-@OutcomeCss(result.Outcome)">@Explain(result)</p>
+                }
+                <div class="ca-code" tabindex="0" aria-label="@(_showDiff ? "Diff of" : "Contents of") @_viewPath">
+                    @if (_showDiff)
+                    {
+                        var diff = LineDiff.Compute(_originals[_viewPath], _files[_viewPath]);
+                        if (diff.All(d => d.Kind == LineDiff.Kind.Same))
+                        {
+                            <div class="ca-code-empty">No changes.</div>
+                        }
+                        @foreach (var d in diff)
+                        {
+                            <div class="ca-line ca-line-@d.Kind.ToString().ToLowerInvariant()"><span class="ca-ln">@(d.OldNumber?.ToString() ?? "")</span><span class="ca-ln">@(d.NewNumber?.ToString() ?? "")</span><span class="ca-mark">@(d.Kind switch { LineDiff.Kind.Added => "+", LineDiff.Kind.Removed => "-", _ => " " })</span><span class="ca-src">@d.Text</span></div>
+                        }
+                    }
+                    else
+                    {
+                        var lines = LineDiff.Split(_files[_viewPath]);
+                        if (lines.Length == 0)
+                        {
+                            <div class="ca-code-empty">This file is empty (0 bytes).</div>
+                        }
+                        @for (var i = 0; i < lines.Length; i++)
+                        {
+                            <div class="ca-line"><span class="ca-ln">@(i + 1)</span><span class="ca-src">@lines[i]</span></div>
+                        }
+                    }
+                </div>
+            </section>
+        </div>
+    </div>
+
+    @* ── Context: what working with an LLM on code looked like in mid-2023. ── *@
+    <section class="ca-era" aria-labelledby="ca-era-title">
+        <h2 id="ca-era-title">Mid-2023: before the harness</h2>
+        <p>
+            I built CodeAugmentor over two weeks in July 2023 (first commit July 18, last July 30). Using a language
+            model on code then mostly meant pasting a file into ChatGPT, copying the answer back, and repeating. I
+            wanted to do that for many files at once, so I wrote a small WinForms app that loops over the files, calls
+            the Chat Completions API once per file, and saves the reply.
+        </p>
+        <p>
+            What it didn't have is what we'd now call a <em>harness</em>: the code around a model that lets it look
+            around a project, use tools, check its own work, and recover when something fails. In 2023 there were early
+            experiments (Auto-GPT and the first coding tools like Aider appeared that spring), but there was no standard
+            way to do any of it. Every scenario above is a failure a modern harness is built to catch.
+        </p>
+
+        <ol class="ca-timeline">
+            <li><span class="ca-when">Nov 30, 2022</span><span class="ca-what">ChatGPT launches. Code help means copy and paste.</span></li>
+            <li><span class="ca-when">Mar 1, 2023</span><span class="ca-what">The ChatGPT API opens: <code>gpt-3.5-turbo</code>, 4K-token context, $0.002 per 1K tokens.</span></li>
+            <li><span class="ca-when">Mar 14, 2023</span><span class="ca-what">GPT-4: much better at code, 8K context (32K for a waitlist), and slow.</span></li>
+            <li><span class="ca-when">Spring 2023</span><span class="ca-what">Agent experiments like Auto-GPT go viral; impressive in demos, brittle in practice.</span></li>
+            <li><span class="ca-when">Jun 13, 2023</span><span class="ca-what">Function calling and <code>gpt-3.5-turbo-16k</code>: the first official way for a model to ask for a tool.</span></li>
+            <li class="ca-timeline-me"><span class="ca-when">Jul 18–30, 2023</span><span class="ca-what">CodeAugmentor: one HTTP call and one <code>File.WriteAllText</code> per file.</span></li>
+            <li><span class="ca-when">2024–2025</span><span class="ca-what">Coding agents become everyday tools (Claude Code entered preview in February 2025): the model reads the repo, runs builds and tests, and edits with targeted diffs.</span></li>
+        </ol>
+
+        <div class="ca-compare-wrap">
+            <table class="ca-compare">
+                <caption>The same job, then and now</caption>
+                <thead>
+                    <tr><th scope="col"></th><th scope="col">CodeAugmentor (2023)</th><th scope="col">A coding agent harness (today)</th></tr>
+                </thead>
+                <tbody>
+                    <tr><th scope="row">What the model sees</th><td>One file and your prompt. Never the rest of the project.</td><td>Searches the repo and opens the files it needs.</td></tr>
+                    <tr><th scope="row">How it edits</th><td>Rewrites the whole file, which overwrites the original.</td><td>Targeted edits to specific lines.</td></tr>
+                    <tr><th scope="row">Size limits</th><td>The whole file in and out again had to fit in 4K–32K tokens.</td><td>Large context windows; an edit's size doesn't depend on the file's.</td></tr>
+                    <tr><th scope="row">Checking the result</th><td>None. Nothing was built or run.</td><td>Builds, runs tests, reads the errors and tries again.</td></tr>
+                    <tr><th scope="row">When the API fails</th><td>An empty reply was written over the file.</td><td>Retries, reports the error, or stops.</td></tr>
+                    <tr><th scope="row">Undo</th><td>Hope you committed first.</td><td>Checkpoints, git, and asking before risky actions.</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3>What I'd change, in hindsight</h3>
+        <ul class="ca-lessons">
+            <li>Never write on an error: <code>CallOpenAI</code> returned <code>""</code> on failure and the caller saved it.</li>
+            <li>Check <code>finish_reason</code>. <code>"length"</code> means the reply was cut off.</li>
+            <li>Pull the code out of the first fenced block instead of hoping the reply starts and ends with one.</li>
+            <li>Write to a copy or a git branch and show a diff before touching the original.</li>
+            <li>Estimate tokens before sending, and skip files that can't fit.</li>
+        </ul>
+        <p class="ca-footnote">
+            Model replies in this demo are written out by hand, not generated, and they're the same every time so each
+            scenario can be repeated. Error messages, context limits and prices match the API as of July 2023; token
+            counts use the usual four-characters-per-token estimate.
+        </p>
+    </section>
+
+    @switch (_modal)
+    {
+        case Modal.FilePicker:
+            <CaModal Title="Open" Width="520" FocusSelector=".ca-pick input" OnCancel="CloseModal">
+                <ChildContent>
+                    <div class="ca-pick-path">This PC › source › repos › TodoApi</div>
+                    <div class="ca-pick">
+                        <div class="ca-pick-head"><span>Name</span><span>Size</span><span>≈ Tokens</span></div>
+                        @foreach (var path in SampleProject.Paths)
+                        {
+                            var p = path;
+                            <label class="ca-pick-row">
+                                <input type="checkbox" checked="@_picked.Contains(p)" @onchange="e => TogglePick(p, (bool)e.Value!)" />
+                                <span class="ca-pick-name">@p</span>
+                                <span>@KiB(_files[p].Length)</span>
+                                <span>@Tokens(_files[p]).ToString("N0")</span>
+                            </label>
+                        }
+                    </div>
+                    <div class="ca-pick-foot">
+                        <span>File name: @(_picked.Count == 0 ? "" : string.Join(" ", _picked.Select(p => $"\"{Name(p)}\"")))</span>
+                        <button type="button" class="ca-linkbtn" @onclick="PickAll">Select all</button>
+                    </div>
+                </ChildContent>
+                <Buttons>
+                    <button type="button" class="ca-btn ca-btn-default" @onclick="RunPicked" disabled="@(_picked.Count == 0)">Open</button>
+                    <button type="button" class="ca-btn" @onclick="CloseModal">Cancel</button>
+                </Buttons>
+            </CaModal>
+            break;
+
+        case Modal.SaveTemplate:
+            <CaModal Title="Save Template" Width="320" FocusSelector="input" OnCancel="CloseModal">
+                <ChildContent>
+                    <label class="ca-inputbox-label" for="ca-template-name">Enter a name for the template:</label>
+                    <input id="ca-template-name" class="ca-inputbox" @bind="_newTemplateName" @bind:event="oninput"
+                           @onkeydown="OnTemplateNameKey" />
+                </ChildContent>
+                <Buttons>
+                    <button type="button" class="ca-btn ca-btn-default" @onclick="SaveTemplate">OK</button>
+                    <button type="button" class="ca-btn" @onclick="CloseModal">Cancel</button>
+                </Buttons>
+            </CaModal>
+            break;
+
+        case Modal.Restore:
+            <CaModal Title="Restore files?" Width="400" OnCancel="CloseModal">
+                <ChildContent>
+                    <p class="ca-msg">
+                        Some of these files were already rewritten. This demo's model replies were recorded against the
+                        original files, so put them back first?
+                    </p>
+                </ChildContent>
+                <Buttons>
+                    <button type="button" class="ca-btn ca-btn-default" @onclick="RestoreAndRun">Restore and run</button>
+                    <button type="button" class="ca-btn" @onclick="CloseModal">Cancel</button>
+                </Buttons>
+            </CaModal>
+            break;
+
+        case Modal.Message:
+            <CaModal Title="@_messageTitle" Width="360" OnCancel="CloseMessage">
+                <ChildContent>
+                    <p class="ca-msg">@_message</p>
+                </ChildContent>
+                <Buttons>
+                    <button type="button" class="ca-btn ca-btn-default" @onclick="CloseMessage">OK</button>
+                </Buttons>
+            </CaModal>
+            break;
+    }
+</div>
+
+@code {
+    private enum Modal { None, FilePicker, SaveTemplate, Restore, Message }
+
+    private sealed record UserTemplate(string Name, string Content);
+
+    private sealed record Scenario(string Name, string Hint, string Engine, string TemplateKey, string[] Files, bool ClearKey = false);
+
+    private sealed record Totals(int Files, int Prompt, int Completion, decimal Cost, double Seconds);
+
+    private static readonly Scenario[] Scenarios =
+    [
+        new("Happy path", "GPT-4 adds doc comments to the three small files", "gpt-4", "docs",
+            ["Models/TodoItem.cs", "Services/TodoService.cs", "Controllers/TodoController.cs"]),
+        new("Everything with gpt-3.5", "The cheap model on every file, including the big one", "gpt-3.5-turbo", "async",
+            [.. SampleProject.Paths]),
+        new("The big file", "SeedData.cs is ~4,400 tokens. Try it with each gpt- engine.", "gpt-4", "docs",
+            ["Data/SeedData.cs"]),
+        new("Wrong model", "The Engine box listed every model the API returned, chat model or not", "whisper-1", "validate",
+            ["Models/TodoItem.cs", "Services/TodoService.cs"]),
+        new("No API key", "Clear the key and run", "gpt-3.5-turbo", "validate",
+            ["Services/TodoService.cs"], ClearKey: true),
+    ];
+
+    private const string DefaultKey = "sk-demo-2023-not-a-real-key";
+
+    private Dictionary<string, string> _originals = SampleProject.OriginalFiles();
+    private Dictionary<string, string> _files = SampleProject.OriginalFiles();
+    private readonly Dictionary<string, FileResult> _results = new();
+    private readonly HashSet<string> _picked = new();
+    private string? _processing;
+
+    private List<UserTemplate> _templates = DefaultTemplates();
+    private int _templateIndex;
+    private string _apiKey = DefaultKey;
+    private string _engine = "gpt-3.5-turbo";
+    private string _prompt = SampleProject.Templates[0].Prompt;
+    private string _newTemplateName = "";
+
+    private readonly List<LogLine> _log = new();
+    private Totals? _totals;
+    private bool _running;
+    private string _viewPath = SampleProject.Paths[0];
+    private bool _showDiff;
+    private string? _scenarioHint;
+
+    private Modal _modal;
+    private string _messageTitle = "";
+    private string _message = "";
+    private Action? _afterMessage;
+
+    private ElementReference _consoleEl;
+    private bool _scrollLog;
+    private readonly CancellationTokenSource _cts = new();
+
+    private static List<UserTemplate> DefaultTemplates() =>
+        SampleProject.Templates.Select(t => new UserTemplate(t.Name, t.Prompt)).ToList();
+
+    private bool AnyModified => SampleProject.Paths.Any(p => _files[p] != _originals[p]);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_scrollLog)
+        {
+            _scrollLog = false;
+            await JS.InvokeVoidAsync("CodeAugmentor.scrollToEnd", _consoleEl);
+        }
+    }
+
+    // ── Window ──
+
+    private void OnTemplateChanged(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var i) || i < 0 || i >= _templates.Count) return;
+        _templateIndex = i;
+        _prompt = _templates[i].Content;
+    }
+
+    private void SaveTemplate()
+    {
+        var name = _newTemplateName.Trim();
+        _modal = Modal.None;
+        _newTemplateName = "";
+        if (name.Length == 0) return;
+        _templates.Add(new(name, _prompt));
+        _templateIndex = _templates.Count - 1;
+    }
+
+    private void OnTemplateNameKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") SaveTemplate();
+    }
+
+    private void RemoveTemplate()
+    {
+        if (_templateIndex < 0 || _templateIndex >= _templates.Count) return;
+        _templates.RemoveAt(_templateIndex);
+        // Like the original: the combo text is cleared, the prompt box keeps its text.
+        _templateIndex = -1;
+    }
+
+    private void OpenFilePicker()
+    {
+        _scenarioHint = null;
+        _modal = Modal.FilePicker;
+    }
+
+    private void TogglePick(string path, bool on)
+    {
+        if (on) _picked.Add(path); else _picked.Remove(path);
+    }
+
+    private void PickAll()
+    {
+        foreach (var p in SampleProject.Paths) _picked.Add(p);
+    }
+
+    private void CloseModal() => _modal = Modal.None;
+
+    private void ShowMessage(string title, string message, Action? after = null)
+    {
+        _messageTitle = title;
+        _message = message;
+        _afterMessage = after;
+        _modal = Modal.Message;
+    }
+
+    private void CloseMessage()
+    {
+        _modal = Modal.None;
+        var after = _afterMessage;
+        _afterMessage = null;
+        after?.Invoke();
+    }
+
+    // ── Running ──
+
+    private SampleProject.Template? _runTemplate;
+
+    private async Task RunPicked()
+    {
+        _modal = Modal.None;
+        _runTemplate = MatchTemplate(_prompt);
+        if (_runTemplate is null)
+        {
+            ShowMessage("Demo",
+                "This demo replays recorded model replies, so it only knows its three templates: doc comments, "
+                + "async/await, and input validation. Pick one, or mention one of them in your prompt.");
+            return;
+        }
+
+        var stale = _picked.Any(p => _files[p] != _originals[p] && _files[p] != SampleProject.IdealResponse(_runTemplate.Key, p));
+        if (stale)
+        {
+            _modal = Modal.Restore;
+            return;
+        }
+        await RunAsync();
+    }
+
+    private async Task RestoreAndRun()
+    {
+        _modal = Modal.None;
+        foreach (var p in _picked) _files[p] = _originals[p];
+        await RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        var template = _runTemplate!;
+        var paths = SampleProject.Paths.Where(_picked.Contains).ToList();
+        var token = _cts.Token;
+
+        _running = true;
+        _log.Clear();
+        _totals = null;
+        foreach (var p in paths) _results.Remove(p);
+        _log.Add(new("head", $"Click_btnFiles → {paths.Count} file{(paths.Count == 1 ? "" : "s")}, engine \"{_engine}\""));
+        if (template.Prompt.Trim() != _prompt.Trim())
+            _log.Add(new("dim", $"(demo: replaying the recorded \"{template.Name}\" replies for this prompt)"));
+        _scrollLog = true;
+        StateHasChanged();
+
+        var results = new List<FileResult>();
+        try
+        {
+            foreach (var path in paths)
+            {
+                _processing = path;
+                _viewPath = path;
+                var result = Run(path, _files[path], _prompt, template.Key, _apiKey, _engine);
+                _log.Add(new("file", path));
+                _log.Add(result.Log[0]);
+                _scrollLog = true;
+                StateHasChanged();
+
+                // Compress the real wait (up to minutes for GPT-4) into a short pause that still
+                // shows which calls were slow.
+                await Task.Delay(Math.Clamp((int)(result.SimulatedSeconds * 45), 350, 2200), token);
+
+                foreach (var line in result.Log.Skip(1)) _log.Add(line);
+                _files[path] = result.Written;
+                _results[path] = result;
+                results.Add(result);
+                _scrollLog = true;
+                StateHasChanged();
+                await Task.Delay(250, token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            _processing = null;
+            _running = false;
+        }
+
+        _totals = new(results.Count, results.Sum(r => r.PromptTokens), results.Sum(r => r.CompletionTokens),
+            results.Sum(r => r.Cost), results.Sum(r => r.SimulatedSeconds));
+        _log.Add(new("head", $"MessageBox.Show(\"Finished editing {results.Count} files.\")"));
+        _scrollLog = true;
+
+        // The original's only feedback, whatever had happened to the files.
+        ShowMessage("", $"Finished editing {results.Count} files.", () =>
+        {
+            var worst = results.FirstOrDefault(r => r.Outcome is not (Outcome.Changed or Outcome.Unchanged)) ?? results.FirstOrDefault();
+            if (worst is null) return;
+            _viewPath = worst.Path;
+            _showDiff = true;
+        });
+    }
+
+    // ── Explorer and viewer ──
+
+    private void ViewFile(string path) => _viewPath = path;
+
+    private void RestoreFiles()
+    {
+        _files = SampleProject.OriginalFiles();
+        _results.Clear();
+        _showDiff = false;
+    }
+
+    private void ResetDemo()
+    {
+        RestoreFiles();
+        _templates = DefaultTemplates();
+        _templateIndex = 0;
+        _prompt = _templates[0].Content;
+        _apiKey = DefaultKey;
+        _engine = "gpt-3.5-turbo";
+        _picked.Clear();
+        _log.Clear();
+        _totals = null;
+        _viewPath = SampleProject.Paths[0];
+        _scenarioHint = null;
+    }
+
+    private void ApplyScenario(Scenario s)
+    {
+        var t = SampleProject.Templates.First(x => x.Key == s.TemplateKey);
+        _templateIndex = _templates.FindIndex(x => x.Content == t.Prompt);
+        if (_templateIndex < 0)
+        {
+            _templates.Add(new(t.Name, t.Prompt));
+            _templateIndex = _templates.Count - 1;
+        }
+        _prompt = t.Prompt;
+        _engine = s.Engine;
+        _apiKey = s.ClearKey ? "" : (_apiKey.Length == 0 ? DefaultKey : _apiKey);
+        _picked.Clear();
+        foreach (var f in s.Files) _picked.Add(f);
+        _scenarioHint = $"{s.Hint}. Set up: click Files, then Open.";
+    }
+
+    private (string Text, string Css)? StatusFor(string path)
+    {
+        if (path == _processing) return ("sending…", "busy");
+        if (!_results.TryGetValue(path, out var r)) return _files[path] != _originals[path] ? ("modified", "ok") : null;
+        return r.Outcome switch
+        {
+            Outcome.Changed => ("rewritten", "ok"),
+            Outcome.Unchanged => ("unchanged", "dim"),
+            Outcome.Wiped => ("wiped: 0 bytes", "bad"),
+            Outcome.Truncated => ("cut off", "bad"),
+            Outcome.Elided => ("mostly deleted", "bad"),
+            Outcome.Corrupted => ("chat in the code", "warn"),
+            _ => null,
+        };
+    }
+
+    private static string OutcomeCss(Outcome o) => o switch
+    {
+        Outcome.Changed or Outcome.Unchanged => "ok",
+        Outcome.Corrupted => "warn",
+        _ => "bad",
+    };
+
+    private static string Explain(FileResult r) => r.Outcome switch
+    {
+        Outcome.Changed => "The model rewrote the whole file and the reply was saved over it. This time, that worked.",
+        Outcome.Unchanged => "Nothing needed changing here, and the model returned the file as it was.",
+        Outcome.Wiped => "The API returned an error, CallOpenAI() returned an empty string, and that empty string was written over the file.",
+        Outcome.Truncated => "The reply ran into the model's context window and stopped mid-line (finish_reason \"length\"). The cut-off code was saved anyway.",
+        Outcome.Elided => "Despite \"do not skip writing any code\", the model wrote a few entries and a \"rest remains the same\" comment. That comment is now the file.",
+        Outcome.Corrupted => "The model wrapped the code in chat (\"Sure! Here's the updated code:\"), so the ``` check failed and the prose was saved into the .cs file.",
+        _ => "",
+    };
+
+    private static string Dir(string path) => path.Contains('/') ? path[..(path.LastIndexOf('/') + 1)] : "";
+    private static string Name(string path) => path[(path.LastIndexOf('/') + 1)..];
+    private static string KiB(int bytes) => bytes < 1024 ? $"{bytes} B" : $"{bytes / 1024.0:0.0} KB";
+
+    private static string FormatDuration(double seconds) =>
+        seconds < 60 ? $"{seconds:0}s" : $"{(int)(seconds / 60)}m {(int)(seconds % 60):00}s";
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

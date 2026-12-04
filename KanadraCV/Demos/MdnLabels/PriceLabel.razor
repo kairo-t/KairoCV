@@ -1,0 +1,65 @@
+@* One printed page of a price label, laid out in millimetres from the original DevExpress
+   reports (rptPrecioChico / rptPrecioGrande / rptPrecioCarta): page size, margins, table
+   row and column weights, and fonts. Positions are relative to the page's top-left margin. *@
+
+<div class="mdn-page" style="width:@Mm(Spec.Width);height:@Mm(Spec.Height)">
+    <div class="mdn-page-body" style="left:@Mm(Spec.Left);top:@Mm(Spec.Top)">
+        @switch (Format)
+        {
+            case LabelFormat.Small:
+                <img class="mdn-l-logo" src="img/demos/mdn/logo-label.png" alt="" style="@Box(0, 0, 9.43, 10)" />
+                <div class="mdn-l-price mdn-f-black" style="@Box(9.43, 0, 39.26, 10);font-size:@Mm(FitFont(_price, 39.26, 10, black: true))">@_price</div>
+                <div class="mdn-l-mono mdn-top-right" style="@Box(48.69, 0, 7.31, 10);font-size:@Mm(Pt(4.5))">@P.Bin</div>
+                <div class="mdn-l-mono mdn-bold mdn-center" style="@Box(0, 10, 56, 2.5);font-size:@Mm(Pt(6))">@P.Name</div>
+                <BarcodeBlock Value="@P.Barcode" Style="@Box(0, 12.5, 48.69, 10)" TextSizeMm="@Pt(8)" Mono="true" />
+                <div class="mdn-l-mono mdn-bold mdn-right" style="@Box(48.69, 12.5, 7.31, 7.5);font-size:@Mm(Pt(6))">Each @P.ItemNumber</div>
+                <div class="mdn-l-mono mdn-right" style="@Box(0, 20, 48.69, 2.5);font-size:@Mm(Pt(6))">@P.Currency</div>
+                break;
+
+            case LabelFormat.Large:
+                <img class="mdn-l-logo" src="img/demos/mdn/logo-label.png" alt="" style="@Box(0, 0, 15.67, 21.96)" />
+                <div class="mdn-l-price mdn-f-black" style="@Box(15.67, 0, 64.66, 21.96);font-size:@Mm(FitFont(_price, 64.66, 21.96, black: true))">@_price</div>
+                <div class="mdn-l-mono mdn-left" style="@Box(80.33, 0, 17.66, 21.96);font-size:@Mm(Pt(9))">@P.Bin</div>
+                <div class="mdn-l-mono mdn-center" style="@Box(0, 21.96, 98, 9.7);font-size:@Mm(Pt(10))">@P.Name</div>
+                <BarcodeBlock Value="@P.Barcode" Style="@Box(0, 31.66, 73.69, 13.8)" TextSizeMm="@Pt(12)" Mono="true" />
+                <div class="mdn-l-mono mdn-right" style="@Box(73.69, 31.66, 24.31, 7.93);font-size:@Mm(Pt(10))">Each</div>
+                <div class="mdn-l-mono mdn-right" style="@Box(73.69, 39.59, 10.15, 6.95);font-size:@Mm(Pt(10))">@P.Currency</div>
+                <div class="mdn-l-mono mdn-bold mdn-center" style="@Box(83.84, 39.59, 14.16, 6.95);font-size:@Mm(Pt(12))">@P.ItemNumber</div>
+                break;
+
+            default:
+                <div class="mdn-l-price mdn-f-arial mdn-bold" style="@Box(0, 0, 269.4, 72.4);font-size:@Mm(FitFont(_price, 269.4, 72.4, black: false))">@_price</div>
+                <div class="mdn-f-arial mdn-center" style="@Box(0, 72.4, 269.4, 50.9);font-size:@Mm(Pt(42))">@P.Name</div>
+                <div class="mdn-f-arial mdn-center" style="@Box(0, 123.3, 49.9, 20);font-size:@Mm(Pt(42))">@P.ItemNumber</div>
+                <div class="mdn-f-arial mdn-top-center" style="@Box(49.9, 123.3, 41.9, 20);font-size:@Mm(Pt(42))">Each</div>
+                <div class="mdn-f-arial mdn-center" style="@Box(0, 143.3, 49.9, 20);font-size:@Mm(Pt(28))">@P.Currency</div>
+                <div class="mdn-f-arial mdn-center" style="@Box(0, 163.3, 49.9, 20);font-size:@Mm(Pt(18))">@P.Bin</div>
+                <BarcodeBlock Value="@P.Barcode" Style="@Box(91.84, 123.3, 152.4, 60)" TextSizeMm="@Pt(48)" Mono="false" />
+                <img class="mdn-l-logo" src="img/demos/mdn/logo-label-vertical.png" alt="" style="@Box(244.2, 124.3, 25.4, 58.9)" />
+                break;
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Page size and top-left margin of each report, in mm (they were set in 0.1 mm units).</summary>
+    public sealed record PageSpec(double Width, double Height, double Left, double Top);
+
+    public static PageSpec SpecFor(LabelFormat format) => format switch
+    {
+        LabelFormat.Small => new(64, 40, 4, 2),
+        LabelFormat.Large => new(106, 73, 4, 4),
+        _ => new(279.4, 220, 4.8, 5),
+    };
+
+    [Parameter, EditorRequired] public Product P { get; set; } = default!;
+    [Parameter] public LabelFormat Format { get; set; }
+
+    private PageSpec Spec => SpecFor(Format);
+    private string _price = "";
+
+    protected override void OnParametersSet() => _price = Price(P.Price);
+
+    private static string Box(double x, double y, double w, double h) =>
+        $"left:{Mm(x)};top:{Mm(y)};width:{Mm(w)};height:{Mm(h)}";
+}

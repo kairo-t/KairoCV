@@ -1,0 +1,59 @@
+@implements IDisposable
+@inject IJSRuntime JS
+
+@if (State.IsOpen)
+{
+    <div class="mdn-modal-layer mdn-modal-top" @onkeydown="OnKey">
+        <div class="mdn-dialog mdn-msgbox" role="alertdialog" aria-modal="true" aria-labelledby="mdn-msg-title" aria-describedby="mdn-msg-text" @ref="_box">
+            <div class="mdn-titlebar">
+                <span id="mdn-msg-title" class="mdn-titlebar-text">@State.Title</span>
+                <button type="button" class="mdn-caption-btn mdn-caption-close" aria-label="Close" @onclick="() => State.Close(false)"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <p id="mdn-msg-text" class="mdn-msgbox-text">@State.Text</p>
+            <div class="mdn-msgbox-buttons">
+                @if (State.IsQuestion)
+                {
+                    <button type="button" class="mdn-btn mdn-btn-default" @onclick="() => State.Close(true)">Yes</button>
+                    <button type="button" class="mdn-btn" @onclick="() => State.Close(false)">No</button>
+                }
+                else
+                {
+                    <button type="button" class="mdn-btn mdn-btn-default" @onclick="() => State.Close(true)">OK</button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private ElementReference _box;
+    private bool _focusPending;
+
+    [Parameter, EditorRequired] public MessageBoxState State { get; set; } = default!;
+
+    protected override void OnInitialized() => State.Changed += OnChanged;
+
+    private bool _wasOpen;
+
+    private void OnChanged()
+    {
+        _focusPending = State.IsOpen && !_wasOpen;
+        if (_wasOpen && !State.IsOpen) _ = JS.InvokeVoidAsync("MdnLabels.closeModal").AsTask();
+        _wasOpen = State.IsOpen;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusPending) return;
+        _focusPending = false;
+        await JS.InvokeVoidAsync("MdnLabels.openModal", _box, ".mdn-btn-default");
+    }
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") State.Close(false);
+    }
+
+    public void Dispose() => State.Changed -= OnChanged;
+}

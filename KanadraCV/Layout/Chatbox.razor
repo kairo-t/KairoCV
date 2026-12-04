@@ -1,0 +1,334 @@
+@inject IJSRuntime JS
+@inject IHttpClientFactory HttpClientFactory
+
+@* Floating chat window: draggable and resizable (see wwwroot/js/ChatBox.js). *@
+<section id="chatWindow" class="chatwin @(isOpen ? "open" : "")" role="dialog" aria-label="Chat about Kairo"
+         aria-hidden="@(isOpen ? "false" : "true")" @onkeydown="HandleWindowKey">
+
+    <header class="chatwin-titlebar" data-drag-handle title="Drag to move, double-click to maximize">
+        <div class="chatwin-title">
+            <span class="chatwin-status" aria-hidden="true"></span>
+            <span class="chatwin-name">Ask about Kairo</span>
+            <span class="chatwin-sub">AI assistant</span>
+        </div>
+        <div class="chatwin-controls">
+            <button class="chatwin-btn" @onclick="NewChat" title="New conversation" aria-label="Start a new conversation">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v2.6h2.6" /></svg>
+            </button>
+            <button class="chatwin-btn" @onclick="ResetWindow" title="Reset size and position" aria-label="Reset window size and position">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1.5" /></svg>
+            </button>
+            <button class="chatwin-btn" @onclick="ToggleChat" title="Close" aria-label="Close chat">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+            </button>
+        </div>
+    </header>
+
+    <div class="chatwin-messages" id="chatMessages" aria-live="polite">
+        @foreach (var message in messages)
+        {
+            if (message.IsUser)
+            {
+                <div class="chat-msg user">@message.Text</div>
+            }
+            else
+            {
+                @* Links are rendered as elements from parsed segments, never as raw HTML. *@
+                <div class="chat-msg bot @(message.IsError ? "error" : "")">
+                    @foreach (var block in ReplyBlocks(message.Text))
+                    {
+                        if (block.Kind == BlockKind.Paragraph)
+                        {
+                            <p>@Inline(block.Items[0])</p>
+                        }
+                        else if (block.Kind == BlockKind.Ordered)
+                        {
+                            <ol>@foreach (var item in block.Items) { <li>@Inline(item)</li> }</ol>
+                        }
+                        else
+                        {
+                            <ul>@foreach (var item in block.Items) { <li>@Inline(item)</li> }</ul>
+                        }
+                    }
+                </div>
+            }
+        }
+
+        @if (isLoading)
+        {
+            <div class="chat-msg bot typing" aria-label="Assistant is typing">
+                <span></span><span></span><span></span>
+            </div>
+        }
+
+        @if (messages.Count == 1 && !isLoading)
+        {
+            <div class="chat-suggestions">
+                @foreach (var s in Suggestions)
+                {
+                    <button class="chat-chip" @onclick="() => SendSuggestion(s)">@s</button>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="chatwin-input">
+        <textarea id="chatInput" rows="1" @bind="userInput" @bind:event="oninput"
+                  placeholder="Ask about Kairo's work…" @onkeydown="HandleEnter" aria-label="Message"></textarea>
+        <button class="chatwin-send" @onclick="SendMessage" disabled="@(isLoading || string.IsNullOrWhiteSpace(userInput))"
+                aria-label="Send message">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" /></svg>
+        </button>
+    </div>
+
+    @foreach (var dir in ResizeDirs)
+    {
+        <div class="chatwin-resize @dir" data-dir="@dir" aria-hidden="true"></div>
+    }
+</section>
+
+@if (!isOpen)
+{
+    <button class="chat-toggle" @onclick="ToggleChat" aria-label="Open chat: ask about Kairo">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 12.5a7.5 7.5 0 0 1-11 6.6L4 20l1-4.3A7.5 7.5 0 1 1 20 12.5z" />
+            <circle cx="9" cy="12.5" r="0.6" /><circle cx="12.5" cy="12.5" r="0.6" /><circle cx="16" cy="12.5" r="0.6" />
+        </svg>
+    </button>
+}
+
+@code {
+    private const string Greeting = "Hi! I'm an AI assistant that knows about Kairo's background, projects and demos. Ask me anything.";
+    private static readonly string[] Suggestions =
+    {
+        "What does Kairo work on?",
+        "Which demo should I try first?",
+        "What's his tech stack?",
+    };
+    private static readonly string[] ResizeDirs = { "n", "e", "s", "w", "ne", "nw", "se", "sw" };
+
+    private bool isOpen = false;
+    private bool isLoading = false;
+    private bool openPending = false;
+    private string userInput = "";
+    private List<ChatMessage> messages = new();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await JS.InvokeVoidAsync("ChatWindow.init", "chatWindow", "chatInput");
+
+        if (openPending)
+        {
+            openPending = false;
+            await JS.InvokeVoidAsync("ChatWindow.open");
+            await JS.InvokeVoidAsync("ChatWindow.scrollToBottom", "chatMessages", false);
+        }
+    }
+
+    private void ToggleChat()
+    {
+        isOpen = !isOpen;
+        if (isOpen)
+        {
+            if (messages.Count == 0)
+                messages.Add(new ChatMessage { Text = Greeting });
+            openPending = true;
+        }
+    }
+
+    private void NewChat()
+    {
+        if (isLoading) return;
+        messages = new() { new ChatMessage { Text = Greeting } };
+        userInput = "";
+        openPending = true; // refit the input and refocus
+    }
+
+    private async Task ResetWindow() => await JS.InvokeVoidAsync("ChatWindow.reset");
+
+    private void HandleWindowKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && isOpen) ToggleChat();
+    }
+
+    private async Task SendSuggestion(string text)
+    {
+        userInput = text;
+        await SendMessage();
+    }
+
+    private async Task SendMessage()
+    {
+        var text = userInput.Trim();
+        if (string.IsNullOrWhiteSpace(text) || isLoading)
+            return;
+
+        messages.Add(new ChatMessage { Text = text, IsUser = true });
+        userInput = "";
+        isLoading = true;
+        StateHasChanged();
+
+        await JS.InvokeVoidAsync("ChatWindow.fitInput");
+        await JS.InvokeVoidAsync("ChatWindow.scrollToBottom", "chatMessages", true);
+
+        try
+        {
+            var history = messages
+                .Where(m => !m.IsError)
+                .SkipLast(1) // exclude the message we just added (it is sent as `message`)
+                .TakeLast(10)
+                .Select(m => new { role = m.IsUser ? "user" : "assistant", content = m.Text })
+                .ToList();
+
+            var client = HttpClientFactory.CreateClient("ChatApi");
+            var response = await client.PostAsJsonAsync("", new { message = text, history });
+
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<ChatResponse>();
+                messages.Add(string.IsNullOrWhiteSpace(result?.Reply)
+                    ? new ChatMessage { Text = "Sorry, I couldn't understand that.", IsError = true }
+                    : new ChatMessage { Text = result.Reply });
+            }
+            else
+            {
+                messages.Add(new ChatMessage { Text = "Sorry, something went wrong. Please try again.", IsError = true });
+            }
+        }
+        catch (Exception)
+        {
+            messages.Add(new ChatMessage { Text = "Couldn't reach the server. Please try again later.", IsError = true });
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+            await JS.InvokeVoidAsync("ChatWindow.scrollToBottom", "chatMessages", true);
+            await JS.InvokeVoidAsync("ChatWindow.focusInput");
+        }
+    }
+
+    private async Task HandleEnter(KeyboardEventArgs e)
+    {
+        // ChatBox.js stops Enter from inserting a newline; Shift+Enter still does.
+        if (e.Key == "Enter" && !e.ShiftKey)
+            await SendMessage();
+    }
+
+    // ── Reply rendering ─────────────────────────────────────────────
+    // Replies are plain text, but the model sometimes uses list lines or blank-line paragraphs.
+    // They are split into paragraphs and lists; links become anchors. No raw HTML is ever rendered.
+
+    private enum BlockKind { Paragraph, Bulleted, Ordered }
+    private sealed record ReplyBlock(BlockKind Kind, List<string> Items);
+    private sealed record ReplySegment(string Text, string? Href = null, bool Internal = false);
+
+    private static readonly System.Text.RegularExpressions.Regex ListItemPattern = new(
+        @"^\s*(?:(?<bullet>[-*•])|(?<num>\d{1,2})[.)])\s+(?<text>.+)$",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static List<ReplyBlock> ReplyBlocks(string reply)
+    {
+        var blocks = new List<ReplyBlock>();
+        var para = new List<string>();
+        var prevWasItem = false; // a blank line or plain text ends a list
+
+        void FlushPara()
+        {
+            if (para.Count > 0) blocks.Add(new ReplyBlock(BlockKind.Paragraph, new() { string.Join("\n", para) }));
+            para.Clear();
+        }
+
+        foreach (var raw in reply.Replace("\r\n", "\n").Replace("**", "").Split('\n'))
+        {
+            var line = raw.Trim();
+            var item = ListItemPattern.Match(line);
+            if (item.Success)
+            {
+                FlushPara();
+                var kind = item.Groups["num"].Success ? BlockKind.Ordered : BlockKind.Bulleted;
+                var text = item.Groups["text"].Value;
+                if (prevWasItem && blocks[^1].Kind == kind)
+                    blocks[^1].Items.Add(text);
+                else
+                    blocks.Add(new ReplyBlock(kind, new() { text }));
+                prevWasItem = true;
+            }
+            else
+            {
+                if (line.Length == 0) FlushPara();
+                else para.Add(line);
+                prevWasItem = false;
+            }
+        }
+        FlushPara();
+        return blocks;
+    }
+
+    private RenderFragment Inline(string text) => @<text>
+        @foreach (var part in ReplySegments(text))
+        {
+            if (part.Href is null)
+            {
+                @part.Text
+            }
+            else if (part.Internal)
+            {
+                <a href="@part.Href">@part.Text</a>
+            }
+            else
+            {
+                <a href="@part.Href" target="_blank" rel="noopener noreferrer">@part.Text</a>
+            }
+        }
+    </text>;
+
+    // Markdown links [text](https://...) or bare https URLs. Trailing punctuation is left out of bare URLs.
+    private static readonly System.Text.RegularExpressions.Regex LinkPattern = new(
+        @"\[(?<text>[^\]\n]+)\]\((?<url>https?://[^\s)]+)\)|(?<bare>https?://[^\s<>()\[\]]*[^\s<>()\[\].,;:!?'""])",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    // Splits text into plain runs and links. Bare URLs get a short label (no scheme, "www." or
+    // trailing slash). Page links on kanadra.me become site-relative so they navigate inside the
+    // SPA and keep the chat open.
+    private static IEnumerable<ReplySegment> ReplySegments(string text)
+    {
+        var last = 0;
+        foreach (System.Text.RegularExpressions.Match m in LinkPattern.Matches(text))
+        {
+            if (m.Index > last) yield return new ReplySegment(text[last..m.Index]);
+
+            var url = m.Groups["url"].Success ? m.Groups["url"].Value : m.Groups["bare"].Value;
+            var label = m.Groups["text"].Success ? m.Groups["text"].Value : ShortUrl(url);
+            // Files like the resume PDF keep the full URL so the Blazor router doesn't try to route them.
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Host is "kanadra.me" or "www.kanadra.me"
+                && !Path.HasExtension(uri.AbsolutePath))
+                yield return new ReplySegment(label, uri.PathAndQuery.TrimStart('/'), Internal: true);
+            else
+                yield return new ReplySegment(label, url);
+
+            last = m.Index + m.Length;
+        }
+        if (last < text.Length) yield return new ReplySegment(text[last..]);
+    }
+
+    private static string ShortUrl(string url)
+    {
+        var s = System.Text.RegularExpressions.Regex.Replace(url, @"^https?://(www\.)?", "");
+        return s.EndsWith('/') ? s[..^1] : s;
+    }
+
+    private class ChatMessage
+    {
+        public string Text { get; set; } = "";
+        public bool IsUser { get; set; }
+        public bool IsError { get; set; }
+    }
+
+    private class ChatResponse
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("reply")]
+        public string? Reply { get; set; }
+    }
+}

@@ -1,0 +1,846 @@
+/* ============================================================================
+   NeedleFinder demo (/demos/needlefinder)
+   ----------------------------------------------------------------------------
+     1) page and stage
+     2) the scanner panel: haystack tabs, controls, score strip, ranked chunks, text
+     3) the inspector
+     4) benchmark results (chart, tables) and the About section
+   Chart colours follow the dataviz reference palette on its dark surface (#191919):
+   sequential blue for scores, categorical slots 1 (blue) and 2 (orange) for the two compared models.
+   Every class carries the nf- prefix.
+   ========================================================================== */
+
+/* ── 1) Page and stage ── */
+.nf-page {
+    position: relative;
+    z-index: 2;
+    height: 100vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 1.25rem 1.25rem 3rem;
+    color: rgba(210, 222, 245, 0.9);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(80, 200, 215, 0.3) transparent;
+}
+
+    .nf-page *,
+    .nf-page *::before,
+    .nf-page *::after {
+        box-sizing: border-box;
+    }
+
+.nf-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    height: calc(100vh - 2.5rem);
+    min-height: 680px;
+    max-width: 1480px;
+    margin: 0 auto;
+}
+
+.nf-stage-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+}
+
+.nf-stage-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.nf-stage-title {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #fff;
+}
+
+.nf-stage-subtitle {
+    margin-left: 0.35rem;
+    font-weight: 500;
+    color: rgba(200, 220, 250, 0.9);
+}
+
+    .nf-stage-subtitle::before {
+        content: "\00b7";
+        margin-right: 0.5rem;
+        color: rgba(80, 200, 215, 0.8);
+    }
+
+.nf-stage-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.nf-stage-note {
+    font-size: 0.82rem;
+    color: rgba(190, 208, 240, 0.85);
+}
+
+.nf-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: rgba(225, 236, 255, 1);
+    text-decoration: none;
+    background: rgba(80, 200, 215, 0.1);
+    border: 1px solid rgba(80, 200, 215, 0.45);
+    border-radius: 2rem;
+    padding: 0.45rem 1rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+    .nf-pill:hover,
+    .nf-pill:focus-visible {
+        border-color: rgba(140, 225, 235, 0.9);
+        background: rgba(80, 200, 215, 0.22);
+        color: #fff;
+    }
+
+.nf-pill-live {
+    color: #082a30;
+    background: #7fd8e4;
+    border-color: #b2ebf2;
+}
+
+    .nf-pill-live:hover,
+    .nf-pill-live:focus-visible {
+        color: #082a30;
+        background: #b2ebf2;
+    }
+
+.nf-stage-tips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem 1.75rem;
+    padding: 0.7rem 1rem;
+    font-size: 0.9rem;
+    color: rgba(230, 238, 255, 0.96);
+    background: rgba(8, 22, 28, 0.72);
+    border: 1px solid rgba(80, 200, 215, 0.22);
+    border-radius: 0.75rem;
+}
+
+.nf-step {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.nf-step-num {
+    display: grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    flex-shrink: 0;
+    border-radius: 50%;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #082a30;
+    background: #7fd8e4;
+}
+
+.nf-tip-link {
+    font: inherit;
+    font-weight: 600;
+    color: #b2ebf2;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.nf-workbench {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: 0.75rem;
+}
+
+.nf-about {
+    max-width: 1100px;
+    margin: 2.5rem auto 0;
+}
+
+    .nf-about h2 {
+        font-size: 1.5rem;
+        color: #fff;
+        margin: 0 0 0.6rem;
+    }
+
+    .nf-about a:not(.nf-pill) { color: #7fd8e4; }
+
+.nf-lede {
+    font-size: 1rem;
+    line-height: 1.65;
+    max-width: 62rem;
+}
+
+.nf-about-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1.25rem;
+}
+
+.nf-about-card {
+    padding: 1rem 1.1rem;
+    background: rgba(8, 22, 28, 0.72);
+    border: 1px solid rgba(80, 200, 215, 0.22);
+    border-radius: 0.75rem;
+}
+
+    .nf-about-card h3 {
+        margin: 0 0 0.5rem;
+        font-size: 1rem;
+        color: #c8f1f6;
+    }
+
+    .nf-about-card ul {
+        margin: 0;
+        padding-left: 1.1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        font-size: 0.9rem;
+        line-height: 1.5;
+    }
+
+
+.nf-loading {
+    flex: 1 1 auto;
+    display: grid;
+    place-items: center;
+    background: rgba(8, 22, 28, 0.6);
+    border: 1px solid rgba(80, 200, 215, 0.2);
+    border-radius: 0.75rem;
+}
+
+/* ── 2) Scanner panel ── */
+
+.nf-panel {
+    --nf-surface: #191919;
+    --nf-ink: #efefef;
+    --nf-ink-2: #9c9c9c;
+    --nf-line: #303030;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0.9rem 1rem 1rem;
+    color: var(--nf-ink);
+    background: var(--nf-surface);
+    border: 1px solid rgba(80, 200, 215, 0.25);
+    border-radius: 0.6rem;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+}
+
+.nf-hay-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.4rem;
+}
+
+.nf-hay-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+    padding: 0.45rem 0.7rem;
+    font: inherit;
+    text-align: left;
+    color: var(--nf-ink);
+    background: #222;
+    border: 1px solid #333;
+    border-radius: 0.45rem;
+    cursor: pointer;
+}
+
+    .nf-hay-tab:hover { border-color: #555; }
+    .nf-hay-tab.active { background: #0f2c3a; border-color: #338ced; }
+    .nf-hay-tab:focus-visible { outline: 2px solid #7fd8e4; outline-offset: 1px; }
+
+.nf-hay-label { font-weight: 700; font-size: 0.86rem; }
+.nf-hay-size { font-size: 0.72rem; color: var(--nf-ink-2); }
+
+.nf-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    justify-content: space-between;
+}
+
+.nf-seg {
+    display: inline-flex;
+    padding: 0.15rem;
+    background: #222;
+    border: 1px solid #333;
+    border-radius: 0.45rem;
+}
+
+    .nf-seg button {
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--nf-ink-2);
+        background: none;
+        border: 0;
+        border-radius: 0.32rem;
+        padding: 0.3rem 0.75rem;
+        cursor: pointer;
+    }
+
+        .nf-seg button.on { color: #fff; background: #3a3a3a; }
+        .nf-seg button:hover:not(.on):not(:disabled) { color: #fff; }
+        .nf-seg button:disabled { opacity: 0.4; cursor: default; }
+        .nf-seg button:focus-visible { outline: 2px solid #7fd8e4; }
+
+.nf-seg-sm button { font-size: 0.74rem; padding: 0.2rem 0.55rem; }
+
+.nf-cli {
+    padding: 0.45rem 0.7rem;
+    font-family: 'Cascadia Code', Consolas, monospace;
+    font-size: 0.76rem;
+    color: #d8dde6;
+    background: #111;
+    border: 1px solid #2a2a2a;
+    border-radius: 0.4rem;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
+}
+
+.nf-cli-ps { color: #7fd8e4; }
+.nf-cli-comment { color: var(--nf-ink-2); }
+
+.nf-strip-wrap { display: flex; flex-direction: column; gap: 0.3rem; }
+
+.nf-strip-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.3rem 1rem;
+    font-size: 0.75rem;
+    color: var(--nf-ink-2);
+}
+
+.nf-strip-legend {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.8rem;
+}
+
+.nf-ramp {
+    display: inline-block;
+    width: 5rem;
+    height: 0.55rem;
+    border-radius: 0.2rem;
+}
+
+.nf-legend-mark { color: #c9cfdb; }
+
+.nf-strip { position: relative; }
+
+.nf-canvas {
+    display: block;
+    width: 100%;
+    height: 74px;
+    cursor: crosshair;
+}
+
+.nf-tooltip {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    transform: translateX(-50%);
+    z-index: 3;
+    min-width: 9rem;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.74rem;
+    line-height: 1.4;
+    color: var(--nf-ink);
+    background: #2a2a2a;
+    border: 1px solid #444;
+    border-radius: 0.35rem;
+    pointer-events: none;
+    white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.nf-axis {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.68rem;
+    color: var(--nf-ink-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.nf-lower {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 17rem minmax(0, 1fr);
+    gap: 0.9rem;
+}
+
+    .nf-lower h2 {
+        margin: 0;
+        font-size: 0.85rem;
+        color: var(--nf-ink);
+    }
+
+.nf-ranked { display: flex; flex-direction: column; gap: 0.4rem; min-height: 0; overflow-y: auto; }
+
+    .nf-ranked ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+.nf-rank {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    font: inherit;
+    font-size: 0.8rem;
+    text-align: left;
+    color: var(--nf-ink);
+    background: #212121;
+    border: 1px solid #2c2c2c;
+    border-radius: 0.4rem;
+    cursor: pointer;
+}
+
+    .nf-rank:hover { border-color: #4a4a4a; }
+    .nf-rank.active { border-color: #338ced; background: #16263a; }
+
+.nf-rank-n { width: 1rem; color: var(--nf-ink-2); font-variant-numeric: tabular-nums; }
+.nf-rank-body { flex: 1; display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.nf-rank-top { display: flex; gap: 0.4rem; align-items: center; }
+.nf-rank-v { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.nf-bar {
+    height: 0.35rem;
+    background: #2c2c2c;
+    border-radius: 0.2rem;
+    overflow: hidden;
+}
+
+    .nf-bar span {
+        display: block;
+        height: 100%;
+        background: #338ced;
+        border-radius: 0 0.2rem 0.2rem 0;
+    }
+
+.nf-tag {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #c9cfdb;
+    border: 1px solid #444;
+    border-radius: 0.25rem;
+    padding: 0 0.3rem;
+}
+
+    .nf-tag.gold { color: #fff; border-color: #888; }
+
+.nf-note {
+    margin: 0.1rem 0 0;
+    font-size: 0.76rem;
+    line-height: 1.45;
+    color: var(--nf-ink-2);
+}
+
+.nf-reader { display: flex; flex-direction: column; gap: 0.4rem; min-height: 0; min-width: 0; }
+
+.nf-reader-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.8rem;
+}
+
+.nf-reader-score { font-size: 0.78rem; color: var(--nf-ink-2); }
+    .nf-reader-score strong { color: var(--nf-ink); }
+
+.nf-reader-sum {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--nf-ink-2);
+}
+
+    .nf-reader-sum strong { color: var(--nf-ink); }
+
+.nf-text {
+    flex: 1 1 auto;
+    min-height: 8rem;
+    overflow-y: auto;
+    padding: 0.6rem 0.75rem;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 0.86rem;
+    line-height: 1.6;
+    color: #d6d6d6;
+    background: #131313;
+    border: 1px solid #2a2a2a;
+    border-radius: 0.4rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    scrollbar-color: #3a3a3a transparent;
+}
+
+.nf-span + .nf-span { margin-top: 0.7rem; padding-top: 0.6rem; border-top: 1px dashed #3a3a3a; }
+
+.nf-span-head {
+    font-family: system-ui, sans-serif;
+    font-size: 0.7rem;
+    color: var(--nf-ink-2);
+    margin-bottom: 0.2rem;
+}
+
+.nf-text mark {
+    color: inherit;
+    border-radius: 0.15rem;
+    padding: 0 0.1rem;
+}
+
+.nf-hl-gold { background: rgba(51, 140, 237, 0.4); box-shadow: inset 0 -2px 0 #84b9f3; color: #fff !important; }
+.nf-hl-decoy { background: rgba(231, 102, 36, 0.28); box-shadow: inset 0 -2px 0 #e76624; }
+.nf-hl-needed { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 -1px 0 #9c9c9c; }
+
+.nf-link {
+    font: inherit;
+    font-size: 0.78rem;
+    color: #7fd8e4;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+/* ── 3) Inspector ── */
+
+.nf-inspector {
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(80, 200, 215, 0.3) transparent;
+}
+
+.nf-card {
+    flex-shrink: 0;
+    padding: 0.85rem 0.95rem;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    background: rgba(8, 22, 28, 0.8);
+    border: 1px solid rgba(80, 200, 215, 0.22);
+    border-radius: 0.75rem;
+}
+
+    .nf-card h2 { margin: 0 0 0.4rem; font-size: 0.95rem; color: #fff; }
+    .nf-card p { margin: 0 0 0.5rem; }
+    .nf-card code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.86em; color: #c8f1f6; overflow-wrap: anywhere; }
+
+.nf-card-watch { color: rgba(220, 240, 245, 0.92); }
+.nf-card-q { font-size: 0.8rem; color: rgba(200, 225, 235, 0.85); }
+
+.nf-mini {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+}
+
+    .nf-mini th, .nf-mini td { padding: 0.25rem 0.3rem; text-align: left; border-bottom: 1px solid rgba(80, 200, 215, 0.12); }
+    .nf-mini thead th { font-size: 0.7rem; color: rgba(200, 225, 235, 0.7); font-weight: 600; }
+    .nf-mini tr.on { background: rgba(80, 200, 215, 0.1); }
+
+.nf-list {
+    margin: 0;
+    padding-left: 1.05rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+}
+
+/* ── 4) Results and About ── */
+
+.nf-results {
+    max-width: 1100px;
+    margin: 2.5rem auto 0;
+}
+
+    .nf-results h2 { font-size: 1.5rem; color: #fff; margin: 0 0 0.6rem; }
+    .nf-results h3 { font-size: 1rem; color: #c8f1f6; margin: 0 0 0.4rem; }
+
+.nf-results code, .nf-about code {
+    font-family: 'Cascadia Code', Consolas, monospace;
+    font-size: 0.86em;
+    color: #c8f1f6;
+}
+
+.nf-chart-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 0.9rem;
+    margin: 1rem 0 0.6rem;
+    font-size: 0.85rem;
+}
+
+    .nf-chart-controls label { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+    .nf-chart-controls select {
+        font: inherit;
+        color: #efefef;
+        background: #222;
+        border: 1px solid #444;
+        border-radius: 0.35rem;
+        padding: 0.25rem 0.4rem;
+    }
+
+.nf-vs { color: rgba(200, 225, 235, 0.6); }
+
+.nf-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.4rem;
+    margin-bottom: 0.6rem;
+    font-size: 0.82rem;
+}
+
+.nf-key {
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    margin-right: 0.4rem;
+    vertical-align: -0.1rem;
+    border-radius: 0.15rem;
+}
+
+    .nf-key.a { background: #338ced; }
+    .nf-key.b { background: #e76624; }
+
+.nf-muted { color: #9c9c9c; }
+.nf-muted-p { color: rgba(200, 220, 230, 0.75); font-size: 0.84rem; line-height: 1.5; }
+
+.nf-chart {
+    padding: 0.8rem 1rem 0.6rem;
+    background: #191919;
+    border: 1px solid #303030;
+    border-radius: 0.6rem;
+}
+
+.nf-chart-row {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr) 3.5rem;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid #262626;
+}
+
+    .nf-chart-row.agg { border-top: 1px solid #474747; }
+
+.nf-chart-label {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.82rem;
+    color: #efefef;
+}
+
+    .nf-chart-label .nf-muted { font-size: 0.7rem; }
+
+.nf-chart-row.agg .nf-chart-label { font-weight: 700; }
+
+.nf-chart-bars { display: flex; flex-direction: column; gap: 2px; }
+
+.nf-chart-bar-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 0.85rem;
+    /* gridlines at 0.5 and 1 */
+    background: linear-gradient(90deg, transparent calc(50% - 1.5rem - 0.5px), #303030 calc(50% - 1.5rem - 0.5px), #303030 calc(50% - 1.5rem + 0.5px), transparent calc(50% - 1.5rem + 0.5px));
+}
+
+.nf-chart-bar {
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+    min-width: 2px;
+    flex-shrink: 0;
+}
+
+    .nf-chart-bar.a { background: #338ced; }
+    .nf-chart-bar.b { background: #e76624; }
+
+.nf-chart-val {
+    font-size: 0.7rem;
+    color: #efefef;
+    font-variant-numeric: tabular-nums;
+}
+
+.nf-chart-tip {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 4px);
+    z-index: 2;
+    padding: 0.3rem 0.55rem;
+    font-size: 0.74rem;
+    color: #efefef;
+    background: #2a2a2a;
+    border: 1px solid #444;
+    border-radius: 0.3rem;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.nf-chart-diff {
+    text-align: right;
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    color: #9c9c9c;
+}
+
+    .nf-chart-diff.up { color: #efefef; font-weight: 700; }
+
+.nf-chart-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-left: calc(13rem + 0.8rem);
+    margin-right: calc(3.5rem + 0.8rem + 3rem);
+    padding-top: 0.3rem;
+    font-size: 0.68rem;
+    color: #9c9c9c;
+}
+
+.nf-table-wrap { overflow-x: auto; }
+
+.nf-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    background: #191919;
+    border: 1px solid #303030;
+    border-radius: 0.5rem;
+}
+
+    .nf-table th, .nf-table td { padding: 0.35rem 0.55rem; text-align: right; border-bottom: 1px solid #2a2a2a; }
+    .nf-table th:first-child { text-align: left; }
+    .nf-table thead th { color: #9c9c9c; font-weight: 600; }
+    .nf-table td.best { color: #fff; font-weight: 700; }
+    .nf-table tr.agg th, .nf-table tr.agg td { border-top: 1px solid #474747; font-weight: 600; }
+
+.nf-table-sm { margin: 0.4rem 0 0.5rem; }
+
+.nf-findings {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1.2rem;
+}
+
+.nf-finding {
+    padding: 0.85rem 1rem;
+    background: rgba(8, 22, 28, 0.72);
+    border: 1px solid rgba(80, 200, 215, 0.22);
+    border-radius: 0.75rem;
+}
+
+    .nf-finding p { margin: 0; font-size: 0.86rem; line-height: 1.5; }
+
+.nf-two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+    margin-top: 1.6rem;
+}
+
+.nf-timeline {
+    list-style: none;
+    margin: 1.2rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+    .nf-timeline li {
+        display: grid;
+        grid-template-columns: 2.6rem minmax(0, 1fr);
+        gap: 0.8rem;
+        padding: 0.6rem 0.9rem;
+        background: rgba(8, 22, 28, 0.6);
+        border: 1px solid rgba(80, 200, 215, 0.16);
+        border-radius: 0.6rem;
+    }
+
+.nf-tl-v {
+    align-self: start;
+    font-weight: 800;
+    font-size: 1rem;
+    color: #7fd8e4;
+}
+
+.nf-tl-change { margin: 0 0 0.2rem; font-size: 0.9rem; color: #fff; }
+.nf-tl-result { margin: 0; font-size: 0.86rem; color: rgba(200, 225, 235, 0.82); }
+
+.nf-about-note {
+    margin-top: 1.1rem;
+    font-size: 0.85rem;
+    color: rgba(200, 220, 230, 0.75);
+    max-width: 62rem;
+}
+
+/* ── Narrow screens ── */
+
+@media (max-width: 1100px) {
+    .nf-stage { height: auto; min-height: 0; }
+    .nf-workbench { grid-template-columns: 1fr; }
+    .nf-panel { min-height: 760px; }
+    .nf-about-grid, .nf-findings, .nf-two { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 760px) {
+    .nf-hay-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nf-lower { grid-template-columns: 1fr; }
+    .nf-chart-row { grid-template-columns: 8rem minmax(0, 1fr) 3rem; }
+    .nf-chart-axis { margin-left: 8.8rem; margin-right: 6.8rem; }
+}
+
+.nf-text.mono { font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.78rem; }
+
+.nf-hay-tabs, .nf-controls, .nf-cli, .nf-strip-wrap { flex-shrink: 0; }

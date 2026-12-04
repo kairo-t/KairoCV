@@ -1,0 +1,937 @@
+/* ============================================================================
+   CodeAugmentor demo (/demos/codeaugmentor)
+   ----------------------------------------------------------------------------
+     1) page and stage: the portfolio-styled frame around the demo
+     2) the original WinForms window (Windows 10 look, absolute layout from the Designer file)
+     3) panels: request log, project explorer, file / diff viewer
+     4) modal forms (Open dialog, InputBox, MessageBox)
+     5) the 2023 context section
+   Every class carries the ca- prefix, so nothing here can collide with the site.
+   ========================================================================== */
+
+/* ── 1) Page and stage ── */
+
+.ca-page {
+    position: relative;
+    z-index: 2;
+    height: 100vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 1.25rem 1.25rem 3rem;
+    color: rgba(210, 200, 240, 0.9);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(180, 120, 255, 0.3) transparent;
+}
+
+    .ca-page *,
+    .ca-page *::before,
+    .ca-page *::after {
+        box-sizing: border-box;
+    }
+
+.ca-stage-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    max-width: 1280px;
+    margin: 0 auto;
+}
+
+.ca-stage-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: rgba(240, 230, 255, 1);
+}
+
+.ca-stage-note {
+    font-size: 0.8rem;
+    color: rgba(180, 160, 220, 0.75);
+    margin-left: auto;
+}
+
+.ca-pill {
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: rgba(200, 170, 255, 0.9);
+    text-decoration: none;
+    background: transparent;
+    border: 1px solid rgba(180, 120, 255, 0.25);
+    border-radius: 2rem;
+    padding: 0.3rem 0.9rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+    .ca-pill:hover:not(:disabled),
+    .ca-pill:focus-visible {
+        border-color: rgba(180, 120, 255, 0.6);
+        background: rgba(180, 120, 255, 0.1);
+        color: rgba(230, 215, 255, 1);
+    }
+
+    .ca-pill:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+
+.ca-pill-sm {
+    font: 500 0.74rem/1 Consolas, "Courier New", monospace;
+    padding: 0.3rem 0.7rem;
+}
+
+.ca-lede {
+    max-width: 1280px;
+    margin: 0.75rem auto 0.6rem;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: rgba(200, 185, 235, 0.88);
+}
+
+    .ca-lede code,
+    .ca-era code {
+        font: 0.85em Consolas, "Courier New", monospace;
+        color: rgba(235, 220, 255, 1);
+        background: rgba(180, 120, 255, 0.1);
+        border-radius: 0.25rem;
+        padding: 0.05rem 0.3rem;
+    }
+
+.ca-scenarios {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.5rem;
+    max-width: 1280px;
+    margin: 0 auto 1rem;
+    font-size: 0.8rem;
+}
+
+.ca-scenarios-label {
+    color: rgba(200, 185, 235, 0.85);
+}
+
+.ca-chip {
+    font: 500 0.78rem/1 "Inter", system-ui, sans-serif;
+    color: rgba(235, 225, 255, 1);
+    background: rgba(180, 120, 255, 0.12);
+    border: 1px solid rgba(180, 120, 255, 0.35);
+    border-radius: 0.4rem;
+    padding: 0.35rem 0.6rem;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+    .ca-chip:hover:not(:disabled),
+    .ca-chip:focus-visible {
+        background: rgba(180, 120, 255, 0.28);
+        border-color: rgba(200, 150, 255, 0.8);
+    }
+
+    .ca-chip:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+
+.ca-scenario-hint {
+    flex-basis: 100%;
+    color: rgba(255, 210, 140, 0.95);
+}
+
+.ca-workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+    gap: 1rem;
+    max-width: 1280px;
+    margin: 0 auto;
+    align-items: start;
+}
+
+.ca-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+}
+
+/* ── 2) The WinForms window ── */
+
+.ca-win {
+    width: 493px;
+    max-width: 100%;
+    overflow-x: auto;
+    align-self: center;
+    background: #f5f5f5; /* WhiteSmoke */
+    color: #000;
+    font: 12px/1.25 "Segoe UI", Tahoma, system-ui, sans-serif;
+    border: 1px solid #1883d7;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+    -webkit-font-smoothing: antialiased;
+}
+
+.ca-caption {
+    display: flex;
+    align-items: center;
+    height: 31px;
+    padding-left: 8px;
+    background: #fff;
+    color: #000;
+    font: 12px "Segoe UI", Tahoma, system-ui, sans-serif;
+    user-select: none;
+}
+
+.ca-caption-icon {
+    width: 16px;
+    height: 16px;
+    margin-right: 8px;
+    border-radius: 2px;
+    background: linear-gradient(135deg, #3d8ee8 0 50%, #2364b5 50%);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.ca-caption-text {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ca-caption-controls {
+    display: flex;
+    align-self: stretch;
+}
+
+    .ca-caption-controls span {
+        width: 46px;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        color: #333;
+    }
+
+.ca-client {
+    position: relative;
+    width: 491px;
+    height: 208px;
+}
+
+    .ca-client > * {
+        position: absolute;
+        margin: 0;
+    }
+
+.ca-lbl {
+    font: inherit;
+    color: #000;
+}
+
+.ca-text,
+.ca-combo,
+.ca-rtb,
+.ca-inputbox {
+    font: 12px "Segoe UI", Tahoma, system-ui, sans-serif;
+    color: #000;
+    border-radius: 0;
+    outline: none;
+}
+
+.ca-text,
+.ca-inputbox {
+    height: 23px;
+    padding: 0 3px;
+    background: #fff;
+    border: 1px solid #7a7a7a;
+}
+
+    .ca-text:hover,
+    .ca-inputbox:hover {
+        border-color: #171717;
+    }
+
+    .ca-text:focus,
+    .ca-inputbox:focus {
+        border-color: #0078d7;
+    }
+
+.ca-combo {
+    height: 23px;
+    padding: 0 2px;
+    background: #f5f5f5;
+    border: 1px solid #7a7a7a;
+}
+
+    .ca-combo:focus {
+        border-color: #0078d7;
+    }
+
+.ca-rtb {
+    padding: 1px 2px;
+    background: #fff;
+    border: none; /* BorderStyle.None */
+    resize: none;
+    line-height: 1.35;
+}
+
+    .ca-rtb:focus {
+        box-shadow: inset 0 0 0 1px #0078d7;
+    }
+
+.ca-btn {
+    height: 23px;
+    padding: 0 6px;
+    font: 12px "Segoe UI", Tahoma, system-ui, sans-serif;
+    color: #000;
+    background: #fff;
+    border: 1px solid #adadad;
+    border-radius: 0;
+    cursor: default;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+    .ca-btn:hover:not(:disabled) {
+        background: #e5f1fb;
+        border-color: #0078d7;
+    }
+
+    .ca-btn:active:not(:disabled) {
+        background: #cce4f7;
+        border-color: #005499;
+    }
+
+    .ca-btn:focus-visible {
+        outline: 1px dotted #000;
+        outline-offset: -4px;
+    }
+
+    .ca-btn:disabled,
+    .ca-win :disabled {
+        color: #838383;
+    }
+
+.ca-btn-default {
+    border-color: #0078d7;
+    box-shadow: inset 0 0 0 1px #0078d7;
+}
+
+.ca-files:not(:disabled) {
+    font-weight: 600;
+}
+
+/* ── 3) Panels ── */
+
+.ca-panel {
+    background: rgba(20, 5, 18, 0.6);
+    border: 1px solid rgba(180, 120, 255, 0.15);
+    border-radius: 0.9rem;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    overflow: hidden;
+    min-width: 0;
+}
+
+.ca-panel-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.75rem;
+    padding: 0.7rem 0.9rem;
+    border-bottom: 1px solid rgba(180, 120, 255, 0.12);
+}
+
+    .ca-panel-head h2 {
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: rgba(240, 230, 255, 1);
+        flex: 1 1 auto;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+.ca-panel-sub {
+    font-size: 0.76rem;
+    font-weight: 400;
+    color: rgba(180, 160, 220, 0.75);
+}
+
+.ca-console {
+    height: 330px;
+    overflow-y: auto;
+    padding: 0.6rem 0.9rem;
+    background: rgba(0, 0, 0, 0.35);
+    font: 12px/1.5 Consolas, "Cascadia Mono", "Courier New", monospace;
+    scrollbar-width: thin;
+}
+
+.ca-log {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding-left: 1.1em;
+    text-indent: -1.1em;
+}
+
+.ca-log-dim { color: rgba(180, 165, 210, 0.65); }
+.ca-log-head { color: #c9a7ff; font-weight: 600; margin-top: 0.2rem; }
+.ca-log-file { color: #fff; margin-top: 0.55rem; font-weight: 600; }
+.ca-log-file::before { content: "▸ "; color: #c9a7ff; }
+.ca-log-req { color: #8ec7ff; }
+.ca-log-req::before { content: "→ "; }
+.ca-log-ok { color: #8be0a4; }
+.ca-log-ok::before { content: "← "; }
+.ca-log-err { color: #ff8f8f; }
+.ca-log-err::before { content: "← "; }
+.ca-log-note { color: rgba(200, 190, 225, 0.75); }
+.ca-log-note::before { content: "· "; }
+.ca-log-warn { color: #ffcf7a; }
+.ca-log-warn::before { content: "! "; }
+.ca-log-write { color: #e9d9ff; }
+.ca-log-write::before { content: "✎ "; }
+
+.ca-log-prompt {
+    margin: 0.4rem 0 0;
+    padding: 0.5rem 0.65rem;
+    border-left: 2px solid rgba(180, 120, 255, 0.4);
+    background: rgba(180, 120, 255, 0.06);
+    color: rgba(225, 215, 250, 0.9);
+    font: inherit;
+    white-space: pre-wrap;
+}
+
+.ca-totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.1rem;
+    padding: 0.6rem 0.9rem;
+    font-size: 0.78rem;
+    color: rgba(200, 185, 235, 0.85);
+    border-top: 1px solid rgba(180, 120, 255, 0.12);
+}
+
+    .ca-totals b {
+        color: rgba(240, 230, 255, 1);
+        font-weight: 600;
+    }
+
+.ca-files-list {
+    list-style: none;
+    margin: 0;
+    padding: 0.35rem;
+}
+
+.ca-file {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.6rem;
+    font: 0.82rem Consolas, "Courier New", monospace;
+    color: rgba(225, 215, 250, 0.92);
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 0.45rem;
+    cursor: pointer;
+}
+
+    .ca-file:hover,
+    .ca-file:focus-visible {
+        background: rgba(180, 120, 255, 0.08);
+        border-color: rgba(180, 120, 255, 0.25);
+        outline: none;
+    }
+
+    .ca-file.active {
+        background: rgba(180, 120, 255, 0.16);
+        border-color: rgba(180, 120, 255, 0.4);
+    }
+
+.ca-file-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ca-file-dir {
+    color: rgba(180, 160, 220, 0.6);
+}
+
+.ca-file-size {
+    font-size: 0.74rem;
+    color: rgba(180, 160, 220, 0.65);
+}
+
+.ca-badge {
+    font: 600 0.68rem/1 "Inter", system-ui, sans-serif;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    border-radius: 2rem;
+    padding: 0.22rem 0.55rem;
+    border: 1px solid;
+}
+
+.ca-badge-ok { color: #8be0a4; border-color: rgba(139, 224, 164, 0.45); background: rgba(139, 224, 164, 0.08); }
+.ca-badge-dim { color: rgba(200, 190, 225, 0.75); border-color: rgba(200, 190, 225, 0.3); }
+.ca-badge-bad { color: #ff9a9a; border-color: rgba(255, 120, 120, 0.5); background: rgba(255, 100, 100, 0.1); }
+.ca-badge-warn { color: #ffcf7a; border-color: rgba(255, 200, 110, 0.5); background: rgba(255, 190, 90, 0.08); }
+
+.ca-badge-busy {
+    color: #8ec7ff;
+    border-color: rgba(142, 199, 255, 0.5);
+    animation: ca-pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes ca-pulse {
+    from { opacity: 0.45; }
+    to { opacity: 1; }
+}
+
+.ca-tabs {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.ca-tab {
+    font: 500 0.76rem "Inter", system-ui, sans-serif;
+    color: rgba(200, 185, 235, 0.8);
+    background: transparent;
+    border: 1px solid rgba(180, 120, 255, 0.2);
+    border-radius: 0.4rem;
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+}
+
+    .ca-tab.active {
+        color: #fff;
+        background: rgba(180, 120, 255, 0.22);
+        border-color: rgba(180, 120, 255, 0.5);
+    }
+
+    .ca-tab:focus-visible {
+        outline: 2px solid rgba(200, 150, 255, 0.9);
+        outline-offset: 1px;
+    }
+
+.ca-explain {
+    margin: 0;
+    padding: 0.55rem 0.9rem;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    border-bottom: 1px solid rgba(180, 120, 255, 0.12);
+}
+
+.ca-explain-ok { color: #a9e9bb; background: rgba(139, 224, 164, 0.06); }
+.ca-explain-warn { color: #ffd894; background: rgba(255, 190, 90, 0.07); }
+.ca-explain-bad { color: #ffb0b0; background: rgba(255, 100, 100, 0.08); }
+
+.ca-code {
+    height: 420px;
+    overflow: auto;
+    padding: 0.4rem 0;
+    background: #1e1e1e;
+    color: #d4d4d4;
+    font: 12px/1.55 Consolas, "Cascadia Mono", "Courier New", monospace;
+    scrollbar-width: thin;
+}
+
+    .ca-code:focus-visible {
+        outline: 2px solid rgba(200, 150, 255, 0.7);
+        outline-offset: -2px;
+    }
+
+.ca-code-empty {
+    padding: 1.2rem 1rem;
+    color: #ff9a9a;
+    font-style: italic;
+}
+
+.ca-line {
+    display: flex;
+    min-width: max-content;
+    padding-right: 1rem;
+}
+
+.ca-ln {
+    flex: none;
+    width: 3.2em;
+    padding-right: 0.8em;
+    text-align: right;
+    color: #6e7681;
+    user-select: none;
+}
+
+.ca-mark {
+    flex: none;
+    width: 1.4em;
+    user-select: none;
+}
+
+.ca-src {
+    white-space: pre;
+}
+
+.ca-line-added { background: rgba(46, 160, 67, 0.2); }
+.ca-line-added .ca-mark { color: #7ee787; }
+.ca-line-removed { background: rgba(248, 81, 73, 0.18); }
+.ca-line-removed .ca-mark { color: #ff7b72; }
+
+/* ── 4) Modal forms ── */
+
+.ca-modal-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.35);
+}
+
+.ca-dialog {
+    max-width: 100%;
+    background: #f0f0f0;
+    color: #000;
+    font: 12px/1.35 "Segoe UI", Tahoma, system-ui, sans-serif;
+    border: 1px solid #1883d7;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+    .ca-dialog .ca-caption {
+        padding-left: 10px;
+    }
+
+.ca-caption-close {
+    align-self: stretch;
+    width: 46px;
+    font-size: 12px;
+    color: #000;
+    background: transparent;
+    border: none;
+    cursor: default;
+}
+
+    .ca-caption-close:hover,
+    .ca-caption-close:focus-visible {
+        background: #e81123;
+        color: #fff;
+        outline: none;
+    }
+
+.ca-dialog-body {
+    padding: 14px 14px 10px;
+    background: #fff;
+}
+
+.ca-dialog-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 12px;
+    background: #f0f0f0;
+    border-top: 1px solid #dfdfdf;
+}
+
+    .ca-dialog-buttons .ca-btn {
+        min-width: 75px;
+        background: #e1e1e1;
+    }
+
+.ca-msg {
+    margin: 4px 0 8px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.ca-inputbox-label {
+    display: block;
+    margin-bottom: 6px;
+}
+
+.ca-inputbox {
+    width: 100%;
+}
+
+.ca-pick-path {
+    padding: 4px 6px;
+    margin-bottom: 8px;
+    border: 1px solid #d9d9d9;
+    color: #333;
+}
+
+.ca-pick {
+    border: 1px solid #d9d9d9;
+}
+
+.ca-pick-head,
+.ca-pick-row {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) 70px 70px;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+}
+
+.ca-pick-head {
+    grid-template-columns: minmax(0, 1fr) 70px 70px;
+    padding-left: 32px;
+    color: #4c607a;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.ca-pick-row {
+    cursor: default;
+}
+
+    .ca-pick-row:hover {
+        background: #e5f3ff;
+    }
+
+    .ca-pick-row:has(input:checked) {
+        background: #cce8ff;
+    }
+
+    .ca-pick-row input {
+        margin: 0;
+    }
+
+.ca-pick-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ca-pick-foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+    .ca-pick-foot span {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: #333;
+    }
+
+.ca-linkbtn {
+    font: inherit;
+    color: #0066cc;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+/* ── 5) The 2023 context ── */
+
+.ca-era {
+    max-width: 900px;
+    margin: 2.5rem auto 0;
+    font-size: 0.92rem;
+    line-height: 1.65;
+    color: rgba(210, 195, 235, 0.92);
+}
+
+    .ca-era h2 {
+        font-size: 1.6rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: rgba(240, 230, 255, 1);
+        margin: 0 0 0.6rem;
+    }
+
+    .ca-era h3 {
+        font-size: 0.8rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: rgba(180, 120, 255, 0.85);
+        margin: 1.8rem 0 0.5rem;
+    }
+
+    .ca-era p {
+        margin: 0 0 0.85rem;
+    }
+
+    .ca-era em {
+        color: rgba(240, 225, 255, 1);
+    }
+
+.ca-timeline {
+    list-style: none;
+    margin: 1.4rem 0 0;
+    padding: 0 0 0 1.1rem;
+    border-left: 2px solid rgba(180, 120, 255, 0.25);
+}
+
+    .ca-timeline li {
+        position: relative;
+        display: grid;
+        grid-template-columns: 8.5rem minmax(0, 1fr);
+        gap: 0.2rem 1rem;
+        padding: 0.4rem 0;
+    }
+
+        .ca-timeline li::before {
+            content: "";
+            position: absolute;
+            left: calc(-1.1rem - 6px);
+            top: 0.85rem;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #1a0a1e;
+            border: 2px solid rgba(180, 120, 255, 0.55);
+        }
+
+.ca-when {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: rgba(200, 170, 255, 0.9);
+    padding-top: 0.12rem;
+}
+
+.ca-timeline-me {
+    margin: 0.2rem 0;
+    padding: 0.55rem 0.7rem !important;
+    border-radius: 0.5rem;
+    background: rgba(180, 120, 255, 0.12);
+    border: 1px solid rgba(180, 120, 255, 0.35);
+}
+
+    .ca-timeline-me::before {
+        background: #c9a7ff !important;
+        border-color: #c9a7ff !important;
+        top: 1rem !important;
+    }
+
+    .ca-timeline-me .ca-what {
+        color: #fff;
+    }
+
+.ca-compare-wrap {
+    margin-top: 1.8rem;
+    overflow-x: auto;
+}
+
+.ca-compare {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+    .ca-compare caption {
+        text-align: left;
+        font-size: 0.8rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: rgba(180, 120, 255, 0.85);
+        padding-bottom: 0.5rem;
+    }
+
+    .ca-compare th,
+    .ca-compare td {
+        text-align: left;
+        vertical-align: top;
+        padding: 0.6rem 0.75rem;
+        border-bottom: 1px solid rgba(180, 120, 255, 0.14);
+    }
+
+    .ca-compare thead th {
+        font-weight: 600;
+        color: rgba(240, 230, 255, 1);
+        border-bottom-color: rgba(180, 120, 255, 0.35);
+    }
+
+    .ca-compare tbody th {
+        font-weight: 600;
+        color: rgba(200, 170, 255, 0.9);
+        width: 11rem;
+    }
+
+    .ca-compare td:nth-child(2) {
+        color: rgba(255, 200, 190, 0.85);
+    }
+
+    .ca-compare td:nth-child(3) {
+        color: rgba(190, 240, 205, 0.88);
+    }
+
+.ca-lessons {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
+    .ca-lessons li {
+        margin-bottom: 0.3rem;
+    }
+
+.ca-footnote {
+    margin-top: 1.5rem !important;
+    font-size: 0.78rem;
+    color: rgba(180, 160, 220, 0.7);
+}
+
+/* ── Responsive ── */
+
+@media (max-width: 1100px) {
+    .ca-workbench {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ca-console {
+        height: 260px;
+    }
+}
+
+@media (max-width: 768px) {
+    .ca-page {
+        height: auto;
+        overflow: visible;
+        padding: 1rem 0.5rem 3rem;
+    }
+
+    .ca-stage-note {
+        margin-left: 0;
+    }
+
+    .ca-timeline li {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ca-code {
+        height: 340px;
+    }
+}
+
+/* The window keeps its real 491 px layout; on phones it is scaled down whole instead of clipped. */
+@media (max-width: 540px) {
+    .ca-win {
+        zoom: 0.76;
+        max-width: none;
+    }
+}
+
+@media (max-width: 370px) {
+    .ca-win {
+        zoom: 0.68;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ca-badge-busy {
+        animation: none;
+    }
+}

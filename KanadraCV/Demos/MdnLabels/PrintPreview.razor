@@ -1,0 +1,150 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+@* The report preview window (ReportPrintTool.ShowPreviewDialog). The original opened one
+   preview per format, one after another, so the operator could change the label stock in the
+   printer between them; Step/Steps show where we are in that sequence. Print sends the pages
+   to the browser's print dialog at the label's real paper size. *@
+
+<div class="mdn-modal-layer mdn-preview-layer" @onkeydown="OnKey">
+    <div class="mdn-dialog mdn-preview" role="dialog" aria-modal="true" aria-labelledby="mdn-preview-title" @ref="_window">
+        <div class="mdn-titlebar">
+            <i class="bi bi-file-earmark-richtext mdn-titlebar-glyph"></i>
+            <span id="mdn-preview-title" class="mdn-titlebar-text">
+                Print Preview: @LabelDataService.FormatName(Format)@(Steps > 1 ? $" ({Step} of {Steps})" : "")
+            </span>
+            <button type="button" class="mdn-caption-btn mdn-caption-close" aria-label="Close preview" @onclick="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+
+        <div class="mdn-preview-bar" role="toolbar" aria-label="Preview">
+            <button type="button" class="mdn-bar-btn" @onclick="Print" disabled="@_printing"><i class="bi bi-printer-fill mdn-ic-blue"></i>Print…</button>
+            <span class="mdn-bar-sep"></span>
+            <button type="button" class="mdn-bar-btn mdn-icon-only" title="Zoom out" aria-label="Zoom out" @onclick="() => Zoom(-1)" disabled="@(_zoomIndex == 0)"><i class="bi bi-zoom-out"></i></button>
+            <select class="mdn-input mdn-zoom" aria-label="Zoom" @bind="ZoomIndex">
+                @for (var i = 0; i < ZoomSteps.Length; i++)
+                {
+                    <option value="@i">@ZoomSteps[i]%</option>
+                }
+            </select>
+            <button type="button" class="mdn-bar-btn mdn-icon-only" title="Zoom in" aria-label="Zoom in" @onclick="() => Zoom(1)" disabled="@(_zoomIndex == ZoomSteps.Length - 1)"><i class="bi bi-zoom-in"></i></button>
+            <span class="mdn-bar-sep"></span>
+            <button type="button" class="mdn-bar-btn mdn-icon-only" title="First page" aria-label="First page" @onclick="() => _page = 0" disabled="@(_page == 0)"><i class="bi bi-chevron-bar-left"></i></button>
+            <button type="button" class="mdn-bar-btn mdn-icon-only" title="Previous page" aria-label="Previous page" @onclick="() => _page--" disabled="@(_page == 0)"><i class="bi bi-chevron-left"></i></button>
+            <span class="mdn-page-count" aria-live="polite">Page @(_page + 1) of @Products.Count</span>
+            <button type="button" class="mdn-bar-btn mdn-icon-only" title="Next page" aria-label="Next page" @onclick="() => _page++" disabled="@(_page >= Products.Count - 1)"><i class="bi bi-chevron-right"></i></button>
+            <button type="button" class="mdn-bar-btn mdn-icon-only" title="Last page" aria-label="Last page" @onclick="() => _page = Products.Count - 1" disabled="@(_page >= Products.Count - 1)"><i class="bi bi-chevron-bar-right"></i></button>
+            <span class="mdn-bar-sep"></span>
+            <button type="button" class="mdn-bar-btn" @onclick="Close"><i class="bi bi-x-circle-fill mdn-ic-red"></i>@(Step < Steps ? "Next format" : "Close preview")</button>
+        </div>
+
+        <div class="mdn-preview-surface">
+            @if (Products.Count > 0)
+            {
+                var spec = PriceLabel.SpecFor(Format);
+                var zoom = ZoomSteps[_zoomIndex] / 100.0;
+                <div class="mdn-preview-page" style="width:@Mm(spec.Width * zoom);height:@Mm(spec.Height * zoom)">
+                    <div style="transform:scale(@zoom.ToString(System.Globalization.CultureInfo.InvariantCulture));transform-origin:0 0">
+                        <PriceLabel P="Products[_page]" Format="Format" />
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (Truncated > 0)
+        {
+            <div class="mdn-preview-status">Demo limit: showing the first @Products.Count labels; @Truncated more were left out.</div>
+        }
+    </div>
+
+    @if (_printing)
+    {
+        @* Every page, rendered just long enough for MdnLabels.print to copy it into the print host. *@
+        <div id="mdn-print-source" hidden>
+            @foreach (var product in Products)
+            {
+                <PriceLabel P="product" Format="Format" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly int[] ZoomSteps = [25, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400];
+
+    private ElementReference _window;
+    private IReadOnlyList<Product>? _shown;
+    private int _zoomIndex;
+    private int _page;
+    private bool _printing;
+    private bool _printRequested;
+
+    [Parameter, EditorRequired] public LabelFormat Format { get; set; }
+
+    /// <summary>One entry per printed label (quantities already expanded), in grid order.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Product> Products { get; set; } = [];
+
+    [Parameter] public int Step { get; set; } = 1;
+    [Parameter] public int Steps { get; set; } = 1;
+
+    /// <summary>Labels dropped by the demo's page cap.</summary>
+    [Parameter] public int Truncated { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private int ZoomIndex
+    {
+        get => _zoomIndex;
+        set => _zoomIndex = Math.Clamp(value, 0, ZoomSteps.Length - 1);
+    }
+
+    protected override void OnParametersSet()
+    {
+        // Reset only when a new report arrives, not on every parent re-render.
+        if (ReferenceEquals(_shown, Products)) return;
+        _shown = Products;
+        _page = 0;
+        // A sensible first zoom per page size, roughly "whole page" in the demo window.
+        _zoomIndex = Array.IndexOf(ZoomSteps, Format switch
+        {
+            LabelFormat.Small => 250,
+            LabelFormat.Large => 150,
+            _ => 60,
+        });
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await JS.InvokeVoidAsync("MdnLabels.openModal", _window, ".mdn-preview-bar .mdn-bar-btn");
+
+        if (_printRequested)
+        {
+            _printRequested = false;
+            var spec = PriceLabel.SpecFor(Format);
+            await JS.InvokeVoidAsync("MdnLabels.print", "mdn-print-source", spec.Width, spec.Height);
+            _printing = false;
+            StateHasChanged();
+        }
+    }
+
+    public ValueTask DisposeAsync() => JS.InvokeVoidAsync("MdnLabels.closeModal");
+
+    private void Print()
+    {
+        _printing = true;
+        _printRequested = true;
+    }
+
+    private void Zoom(int delta) => ZoomIndex = _zoomIndex + delta;
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Escape": await Close(); break;
+            case "PageDown" when _page < Products.Count - 1: _page++; break;
+            case "PageUp" when _page > 0: _page--; break;
+        }
+    }
+}

@@ -1,0 +1,9 @@
+@page "/portfolio"
+@inject NavigationManager Nav
+
+@* The Portfolio page was merged into Experience (each job now lists its projects).
+   Keep old links and bookmarks working. *@
+
+@code {
+    protected override void OnInitialized() => Nav.NavigateTo("experience", replace: true);
+}
